@@ -100,3 +100,12 @@ def test_a_service_file_that_does_not_parse_is_said(tmp_path):
     skipped = []
     assert workspace_run_settings(Storage(tmp_path), skipped=skipped) == ([], [])
     assert skipped and skipped[0]["file"] == "services/bad.ttl"
+
+
+def test_a_setting_is_sent_under_the_key_its_source_gives_it(tmp_path):
+    # `Year` is a core value, so its class is `YearSetting`; the tool reads `Year`.
+    text = SERVICES.replace("s:run_start, s:run_steps, s:run_rate", "s:run_year").replace(
+        "s:run_start a", "s:run_year a dici_onto:ConfigurationAttribute, dici_onto:SimpleValueAttribute, "
+        "dici_onto:YearSetting ;\n    rdfs:label \"Year\" ; dici_onto:hasAttributeValue 2030 .\ns:run_start a")
+    p = _payload(template(CapMax="EnergyConverter.CapMax"), _settings(tmp_path, text=text))
+    assert p["configuration"][0]["settings"] == {"Year": 2030}

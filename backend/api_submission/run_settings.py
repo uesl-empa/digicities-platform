@@ -13,7 +13,8 @@ the payload carries them beside ``scenario_data`` in a top-level
     {"profile": "run", "service": "...", "applies_to": [uri, ...],
      "settings": {"Start": "2030-01-01T00:00", "TimeSteps": 4, ...}}
 
-Each setting is a plain number or string, like every payload value; its unit,
+A setting is named by the key its source gives it (its label), what the
+tool reads. Each is a plain number or string, like every payload value; its unit,
 where the data states one, is in the ``units`` block under ``configuration``,
 in the same shape. A registration with ``configuration_in_payload: false`` is
 sent none.
@@ -47,8 +48,12 @@ def _value(lit: Any) -> Any:
 
 
 def _name(g: Graph, schema: Optional[Graph], param) -> str:
-    """The setting's term: its type under ConfigurationAttribute, else the last
-    part of its URI (the key the source gave it)."""
+    """The setting's name: its label, the key its source gives it and the one
+    the tool reads (``Year``, even where the class is ``YearSetting``); else its
+    type under ConfigurationAttribute; else the last part of its URI."""
+    label = next(g.objects(param, RDFS.label), None)
+    if label is not None:
+        return str(label)
     both = g + schema if schema is not None else g
     for t in g.objects(param, RDF.type):
         if t != D.ConfigurationAttribute and D.ConfigurationAttribute in set(
