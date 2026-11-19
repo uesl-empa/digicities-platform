@@ -133,7 +133,15 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
             return f'"{_lit(str(value).strip())}"^^xsd:string'
         if math.isnan(num):
             return f'"{_lit(str(value).strip())}"^^xsd:string'
-        if not isinstance(value, str) and math.isfinite(num) and num.is_integer():
+        if isinstance(value, str):
+            text = value.strip()
+            if re.fullmatch(r"-?(0|[1-9][0-9]*)", text):     # a whole number written out
+                return f'"{int(text)}"^^xsd:integer'
+            if not re.fullmatch(r"-?(0|[1-9][0-9]*)?\.[0-9]+([eE][-+]?[0-9]+)?|-?[1-9][0-9]*[eE][-+]?[0-9]+",
+                                text) and not math.isinf(num):
+                return f'"{_lit(text)}"^^xsd:string'     # a code that only looks like a number (007)
+            return number_literal(num)
+        if math.isfinite(num) and num.is_integer():
             return f'"{int(num)}"^^xsd:integer'
         return number_literal(num)
 

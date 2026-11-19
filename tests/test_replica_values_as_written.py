@@ -126,3 +126,24 @@ def test_a_kind_of_source_is_the_value_the_ontology_declares(tmp_path):
     g = rdflib.Graph().parse(ttl, format="turtle")
     assert next(g.objects(rdflib.URIRef(f"{PROJ}/Reference/r1"), D.hasReferenceType)) == kind
     assert next(g.objects(rdflib.URIRef(f"{PROJ}/Reference/r2"), D.hasReferenceType)) == D.DOI
+
+
+def test_a_whole_number_written_as_text_is_a_whole_number_and_a_code_stays_text(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Pipe"
+    for c, (name, kind) in enumerate([("id", None), ("Mode", "SimpleValue"), ("Tag", "SimpleValue"),
+                                      ("Share", "SimpleValue")], start=1):
+        ws.cell(row=1, column=c, value=name)
+        ws.cell(row=2, column=c, value=kind)
+    for c, v in enumerate(["p1", "1", "007", "0.25"], start=1):
+        ws.cell(row=7, column=c, value=v)
+    xlsx = tmp_path / "wb.xlsx"
+    wb.save(xlsx)
+    ttl = tmp_path / "wb.ttl"
+    process_excel_to_ttl(PROJ, str(xlsx), str(ttl), ontology=declare_workbook(xlsx, tmp_path / "ws"))
+    g = rdflib.Graph().parse(ttl, format="turtle")
+    mode, tag, share = (_value(g, "p1", n) for n in ("Mode", "Tag", "Share"))
+    assert mode.datatype == rdflib.XSD.integer and mode.toPython() == 1
+    assert str(tag) == "007"
+    assert share.datatype == rdflib.XSD.decimal and float(share) == 0.25
