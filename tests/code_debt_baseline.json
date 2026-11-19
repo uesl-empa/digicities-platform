@@ -79,7 +79,7 @@
   "backend/ontology_manager/functions/mapping_ops.py": 12,
   "backend/ontology_manager/instructions.py": 1,
   "backend/replica_builder/ttl.py": 1,
-  "backend/replica_builder/utils/create_class_and_attribute_graph.py": 11,
+  "backend/replica_builder/utils/create_class_and_attribute_graph.py": 10,
   "backend/replica_builder/utils/default_units.py": 4,
   "backend/replica_builder/utils/ttl_attribute_helpers.py": 2,
   "backend/scenario_builder/link_discovery.py": 1,

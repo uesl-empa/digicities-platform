@@ -121,6 +121,22 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
             return f'"{"INF" if num > 0 else "-INF"}"^^xsd:double'
         return f'"{format_decimal(num)}"^^xsd:decimal'
 
+    def simple_value_literal(value):
+        """A simple value as a Turtle literal, in the form the cell gives it.
+        Text stays text, so a code with leading zeros keeps them."""
+        import numpy as np
+        if isinstance(value, (bool, np.bool_)):
+            return f'"{str(bool(value)).lower()}"^^xsd:boolean'
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return f'"{_lit(str(value).strip())}"^^xsd:string'
+        if math.isnan(num):
+            return f'"{_lit(str(value).strip())}"^^xsd:string'
+        if not isinstance(value, str) and math.isfinite(num) and num.is_integer():
+            return f'"{int(num)}"^^xsd:integer'
+        return number_literal(num)
+
     def generate_instance_uri(project_uri, sheet_name, row_id, uri_mode):
         """Generate instance URI based on the specified URI mode.
 
@@ -290,10 +306,10 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
 
     if has_7th_header:
         # Read Excel file with 7 header rows to include LinkedClassObjectType
-        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5, 6])
+        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5, 6], dtype=object)
     else:
         # Read Excel file with 6 header rows (original behavior)
-        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5])
+        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5], dtype=object)
 
     ttl_lines = []
     # TTL prefixes
@@ -372,7 +388,12 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                     if attr_name_r == "description":
                         ref_props.append(f'\trdfs:label "{_lit(val_str)}"')
                     elif attr_name_r == "ReferenceType":  # debt-ok: Reference sheet column header
-                        ref_props.append(f'\tdici_onto:hasReferenceType {dici_term(val_str)}')
+                        # A declared kind of source (a value of ReferenceType, found
+                        # by its code or label); a cell no value declares keeps the
+                        # dici_onto term it names, as core's DOI is written.
+                        kind = _resolve_category(_schema, _DICI.ReferenceType, val_str)
+                        ref_props.append(f'\tdici_onto:hasReferenceType '
+                                         f'{f"<{kind}>" if kind else dici_term(val_str)}')
                     elif attr_name_r == "URL":
                         ref_props.append(f'\tschema:url "{_lit(val_str)}"^^xsd:anyURI')
                     elif attr_name_r == "comment":
@@ -506,8 +527,9 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                     else:
                         non_time_cols.append(col)
 
-                # Process time-based variants
-                if time_variants:
+                # Process time-based variants. A row whose series cells are all
+                # empty has no series: no attribute is written for it.
+                if any(is_nonempty(row[c]) for c in time_variants.values()):
                     # Create a single attribute URI for all time variants
                     single_attr_uri = generate_attribute_uri(instance_uri, attr_name, uri_mode)
 
@@ -803,15 +825,10 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                             if datasource_value and is_nonempty(datasource_value):
                                 attr_lines.extend(get_datasource_lines(datasource_value, ref_uri_map))
 
-                        # Handle the value - use dici_onto:hasAttributeValue
-                        try:
-                            numeric_val = float(value)
-                            if not math.isnan(numeric_val):
-                                attr_lines.append(f'dici_onto:hasAttributeValue {number_literal(numeric_val)}')
-                            else:
-                                attr_lines.append(f'dici_onto:hasAttributeValue "{_lit(value)}"^^xsd:string')
-                        except:
-                            attr_lines.append(f'dici_onto:hasAttributeValue "{_lit(str(value).strip())}"^^xsd:string')
+                        # The value in the form the workbook gives it: a yes/no stays a
+                        # yes/no, a whole number a whole number, a fraction a decimal,
+                        # anything else text.
+                        attr_lines.append(f'dici_onto:hasAttributeValue {simple_value_literal(value)}')
 
                         # Format with semicolons and final period
                         formatted_attr = f"{attr_lines[0]} ;\n\t" + " ;\n\t".join(attr_lines[1:]) + " ."
