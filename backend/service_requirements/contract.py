@@ -49,9 +49,13 @@ CONTROL_KEYS = (OPTIONAL_KEY, DERIVED_KEY, REQUIRED_KEY)
 UNITS_IN_PAYLOAD_KEY = "units_in_payload"
 # The payload's top-level key that gives the unit of every value it holds.
 UNITS_KEY = "units"
+# A registration that says ``configuration_in_payload: false`` is sent no run
+# settings (backend.api_submission.run_settings).
+CONFIGURATION_IN_PAYLOAD_KEY = "configuration_in_payload"
 # Top-level keys that describe the contract and never reach the payload.
 OUTPUTS_KEY = "outputs"
-NON_PAYLOAD_KEYS = ("connection", UNITS_IN_PAYLOAD_KEY, OUTPUTS_KEY) + CONTROL_KEYS
+NON_PAYLOAD_KEYS = ("connection", UNITS_IN_PAYLOAD_KEY, CONFIGURATION_IN_PAYLOAD_KEY,
+                    OUTPUTS_KEY) + CONTROL_KEYS
 # An output of the whole run, not of one component in it.
 SCENARIO_CLASS = "Scenario"
 

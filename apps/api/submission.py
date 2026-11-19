@@ -154,7 +154,14 @@ def convert(req: ConvertReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[s
             f"components and attributes are missing from this payload ({s['error']})")
     if skipped_files and validation.data_quality == "good":
         validation.data_quality = "needs_review"
-    payload = finish_payload(raw, template)
+    from backend.api_submission.run_settings import workspace_run_settings
+    unread_settings: list[dict[str, str]] = []
+    settings = workspace_run_settings(storage, schema, skipped=unread_settings)
+    for s in unread_settings:
+        validation.warnings.append(
+            f"Service file {s['file']} could not be parsed, so its run settings are "
+            f"missing from this payload ({s['error']})")
+    payload = finish_payload(raw, template, settings)
     return {"payload": payload, "validation": asdict(validation)}
 
 

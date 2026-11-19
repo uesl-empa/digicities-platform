@@ -995,7 +995,7 @@ def split_units(data: Any) -> tuple:
     return data, None
 
 
-def finish_payload(raw: Any, template: Any) -> Dict:
+def finish_payload(raw: Any, template: Any, configuration: Optional[tuple] = None) -> Dict:
     """The payload a service is sent, from the converter's raw output.
 
     Unresolved references and values refused for their unit are removed
@@ -1004,10 +1004,27 @@ def finish_payload(raw: Any, template: Any) -> Dict:
     it, in a top-level ``units`` block of the same shape (spec section 4.7).
     What the service does with the units is up to the service. A registration
     with ``units_in_payload: false`` is sent no ``units`` block; nor is one whose
-    own payload has a top-level ``units`` key, which is the tool's."""
+    own payload has a top-level ``units`` key, which is the tool's.
+
+    ``configuration`` is the workspace's run settings as
+    ``backend.api_submission.run_settings`` reads them (values, units): they are
+    sent in a top-level ``configuration`` list, their units under
+    ``units.configuration``, unless the registration says
+    ``configuration_in_payload: false``."""
+    from backend.api_submission import run_settings
     values, units = split_units(clean_placeholder_values(raw, template) or {})
     if not isinstance(values, dict):
         return values
+    settings, setting_units = configuration or ([], [])
+    if settings and run_settings.wanted(template):
+        if run_settings.CONFIGURATION_KEY in values:
+            print(f"[ttl_converter] no '{run_settings.CONFIGURATION_KEY}' list: the payload has a "
+                  f"'{run_settings.CONFIGURATION_KEY}' key of its own")
+        else:
+            values[run_settings.CONFIGURATION_KEY] = settings
+            if any(setting_units):
+                units = dict(units or {})
+                units[run_settings.CONFIGURATION_KEY] = setting_units
     wanted = not (isinstance(template, dict) and template.get(UNITS_IN_PAYLOAD_KEY) is False)
     if units and wanted:
         if UNITS_KEY in values:

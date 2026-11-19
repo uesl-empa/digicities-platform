@@ -323,6 +323,41 @@ own payload has a top-level `units` key keeps it, and is sent no block either.
 `_stated_unit`, `_unit_sent`, `split_units`, `finish_payload`; `contract.py`
 `UNITS_KEY`, `UNITS_IN_PAYLOAD_KEY`.
 
+### 4.8 Run settings in the payload
+
+A service needs the settings of the run (a start, a number of steps, a discount
+rate, a solver) as much as the data. They are the workspace's service configuration
+profiles (`ServiceConfiguration`, in `services/*.ttl`), never part of a scenario, so
+the payload carries every profile in a top-level `configuration` list, one entry per
+profile. Their units are under `units.configuration`, in the same shape.
+
+```json
+{
+  "scenario_data": {"...": "..."},
+  "configuration": [
+    {"profile": "run", "service": "energy_study", "applies_to": [],
+     "settings": {"Start": "2030-01-01T00:00", "TimeSteps": 4, "DiscountRate": 0.05}},
+    {"profile": "pypsa", "service": "energy_study", "applies_to": [],
+     "settings": {"Solver": "highs"}}
+  ],
+  "units": {
+    "configuration": [{"settings": {"TimeSteps": "NUM", "DiscountRate": "UNITLESS"}}, null]
+  }
+}
+```
+
+- `service` is the service the profile configures; `applies_to` the components it
+  is tuned for (empty: the whole run).
+- A setting is named by its term (the class under `ConfigurationAttribute`) and is a
+  plain number or string.
+- A workspace with no profiles is sent no `configuration`.
+
+A contract with `configuration_in_payload: false` is sent none. A contract whose own
+payload has a top-level `configuration` key keeps it.
+
+**Source:** `run_settings.py` `read_run_settings`, `workspace_run_settings`;
+`ttl_converter.py` `finish_payload`; `contract.py` `CONFIGURATION_IN_PAYLOAD_KEY`.
+
 ## 5. Blocks and links
 
 ### 5.1 Root blocks
