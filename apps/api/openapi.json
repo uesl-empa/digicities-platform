@@ -272,6 +272,19 @@
         "title": "ChatTitleBody",
         "type": "object"
       },
+      "ClearBody": {
+        "properties": {
+          "confirm": {
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "ClearBody",
+        "type": "object"
+      },
       "Column": {
         "properties": {
           "currency": {
@@ -3055,6 +3068,63 @@
           }
         },
         "summary": "Assign Workspace",
+        "tags": [
+          "workspaces"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/clear": {
+      "post": {
+        "description": "Empty a workspace to a clean slate, keeping its id, card and owners.\n\nWraps ``backend.workspace.clear_workspace``: every file goes (data, replica,\nextension, services, scenarios, series, queries, notebooks, the agent's chats),\nthe graph is emptied and the core ontology reloaded, and the workspace's open\nagent chats are closed. ``confirm`` must be the workspace id (the UI has it\ntyped back). Owner, editor or admin only; bundled demos are refused (403).",
+        "operationId": "clear_workspace_api_workspaces__workspace_id__clear_post",
+        "parameters": [
+          {
+            "description": "workspace id",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "workspace id",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Clear Workspace Api Workspaces  Workspace Id  Clear Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Workspace",
         "tags": [
           "workspaces"
         ]
@@ -7037,7 +7107,7 @@
     },
     "/api/workspaces/{workspace_id}/service/parse": {
       "post": {
-        "description": "Parse an existing service template back into the builder's shape —\nthe load→edit→save round trip. Both nesting conventions are accepted\n(children inside ``template:`` and children as siblings), and the\n``connection:`` block + description are preserved for re-save.",
+        "description": "Parse an existing service template back into the builder's shape —\nthe load→edit→save round trip. Both nesting conventions are accepted\n(children inside ``template:`` and children as siblings), and the\n``connection:`` block + description are preserved for re-save.\n``custom_field_names`` gives the fields' own names back, so a save\nkeeps the names the service reads.",
         "operationId": "parse_api_workspaces__workspace_id__service_parse_post",
         "parameters": [
           {

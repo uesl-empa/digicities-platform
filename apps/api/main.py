@@ -533,6 +533,43 @@ def delete_workspace(drop_dataset: bool = True,
     return {"workspace": ctx.id, **result}
 
 
+class ClearBody(BaseModel):
+    confirm: str                           # the workspace id, typed back
+
+
+@app.post("/api/workspaces/{workspace_id}/clear", tags=["workspaces"])
+def clear_workspace(body: ClearBody, ctx: WorkspaceContext = Depends(get_ctx),
+                    user: dict | None = Depends(current_user_optional)) -> dict[str, Any]:
+    """Empty a workspace to a clean slate, keeping its id, card and owners.
+
+    Wraps ``backend.workspace.clear_workspace``: every file goes (data, replica,
+    extension, services, scenarios, series, queries, notebooks, the agent's chats),
+    the graph is emptied and the core ontology reloaded, and the workspace's open
+    agent chats are closed. ``confirm`` must be the workspace id (the UI has it
+    typed back). Owner, editor or admin only; bundled demos are refused (403).
+    """
+    if body.confirm.strip() != ctx.id:
+        raise HTTPException(status_code=400, detail=f"Type the workspace id `{ctx.id}` to confirm.")
+    from backend.db import workspaces_repo
+    if not ((user and user.get("is_admin"))
+            or workspaces_repo.can_edit(ctx.id, user["id"] if user else None)):
+        raise HTTPException(status_code=403, detail="Only the owner or an editor can clear this workspace.")
+    from backend.workspace import WorkspaceProtected, clear_workspace as _clear
+    from .agent import forget_workspace
+    chats_closed = forget_workspace(ctx.id)
+    try:
+        result = _clear(ctx)
+    except WorkspaceProtected as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if result["failed"] or not result["graphs_cleared"]:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"'{ctx.id}' was only partly cleared: "
+                    + ("; ".join(result["failed"][:5]) or "the triplestore did not confirm the clear")
+                    + ". Close any program holding its files and clear it again."))
+    return {"workspace": ctx.id, "chats_closed": chats_closed, **result}
+
+
 # ── provision (load + materialise the workspace graph) ─────────────────────────
 @app.post("/api/workspaces/{workspace_id}/provision", tags=["graph"])
 def provision(ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:

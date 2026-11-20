@@ -6,10 +6,12 @@
 Two operations, deliberately distinct:
 
 * ``clear_workspace(ctx)`` — the workspace survives but its *contents* go: every
-  authored file under the canonical content folders, and every triple in its
-  triplestore dataset. The folder layout, ``workspace_meta/metadata.json`` and the
-  dataset itself are kept, and the core ontology is reloaded, so the workspace is
-  immediately reusable — exactly the state a freshly created workspace is in.
+  file in it (data, replica, extension, services, scenarios, series, queries,
+  notebooks, the agent's chats and its copy of an uploaded folder), in the store
+  and in the server's working copy, and every triple in its triplestore dataset.
+  Only its card, ``workspace_meta/metadata.json``, is kept; the folder layout is
+  put back and the core ontology reloaded, so the workspace is exactly the state
+  a freshly created one is in, under the same id, name and owners.
 
 * ``delete_workspace(ws_id)`` — the workspace goes: its storage tree, its
   triplestore dataset, and its ``workspaces.yaml`` entry if it has one.
@@ -35,12 +37,13 @@ from .registry import (
     _registry_path,
     load_registry,
 )
-from .storage import CANONICAL_SUBDIRS, WORKSPACE_META
+from .storage import WORKSPACE_META, WorkspaceStorage
 
-# Everything except workspace_meta: the metadata.json is the workspace's identity
-# (name, description, tags drive the landing-page card), so clearing contents must
-# not remove it or the workspace would vanish from discovery.
-_CONTENT_SUBDIRS = [d for d in CANONICAL_SUBDIRS if d != WORKSPACE_META]
+# What a clear keeps: the workspace's card (name, description, tags drive the
+# landing-page card; without it the workspace would vanish from discovery), and
+# in the working copy the user's saved model key, which is a setting, not content.
+CARD = f"{WORKSPACE_META}/metadata.json"
+_KEPT_LOCAL = {".agent-keys.json"}
 
 
 class WorkspaceProtected(Exception):
@@ -56,37 +59,34 @@ def _guard(ws_id: str) -> None:
 
 
 def clear_workspace(ctx: WorkspaceContext, *, reload_core: bool = True) -> dict:
-    """Delete every authored file and every triple, keeping the workspace itself.
+    """Empty a workspace to the state a new one is in, keeping its id and card.
 
-    Returns a summary: ``{"files_deleted": int, "graphs_cleared": bool,
-    "core_reloaded": bool}``.
+    Every file but the card goes, in the store and, for a remote-backed workspace,
+    in the server's working copy too (the agent and the converter read that copy;
+    left alone, a later push would put the old files back). The folder layout is
+    put back, the triplestore dataset emptied and the core ontology reloaded.
+
+    Returns ``{"files_deleted": int, "graphs_cleared": bool, "core_reloaded": bool,
+    "failed": [paths that could not be removed]}``.
     """
     _guard(ctx.id)
     storage = ctx.storage
+    deleted, failed = 0, []
+    from . import mirror
+    if mirror.enabled(ctx):
+        # The working copy first, then a push: the mirror's own deletion
+        # propagation removes from the store every file it synced and keeps its
+        # manifest true. The store is then emptied of anything it never saw.
+        deleted, failed = _empty_store(WorkspaceStorage.local(str(mirror.local_root(ctx))),
+                                       keep=_KEPT_LOCAL | {mirror.MANIFEST_NAME})
+        mirror.push(ctx)
+    n, bad = _empty_store(storage)
+    deleted, failed = max(deleted, n), failed + bad     # the same files, counted once
 
-    deleted = 0
-    for sub in _CONTENT_SUBDIRS:
-        try:
-            entries = storage.glob(f"{sub}/**")
-        except Exception:
-            continue
-        # Deepest first so a directory is emptied before we try to remove it, and
-        # never remove the canonical folder itself — the layout has to survive.
-        for rel in sorted(entries, key=lambda p: p.count("/"), reverse=True):
-            rel = rel.rstrip("/")
-            if not rel or rel == sub or rel.endswith("/.gitkeep"):
-                continue
-            try:
-                storage.delete(rel)
-                deleted += 1
-            except Exception:
-                pass                       # a stray unreadable file must not abort the clear
-
-    # Put the canonical layout back in case a directory went with its contents.
     try:
         storage.ensure_canonical_layout()
-    except Exception:
-        pass
+    except Exception as exc:
+        failed.append(f"(folder layout: {exc})")
 
     cleared = clear_all_graphs(ctx.graphdb_repository or ctx.id)
     reloaded = False
@@ -98,7 +98,36 @@ def clear_workspace(ctx: WorkspaceContext, *, reload_core: bool = True) -> dict:
         except Exception as exc:
             print(f"[workspace.clear] core reload failed for {ctx.id}: {exc}")
 
-    return {"files_deleted": deleted, "graphs_cleared": cleared, "core_reloaded": reloaded}
+    return {"files_deleted": deleted, "graphs_cleared": cleared, "core_reloaded": reloaded,
+            "failed": failed}
+
+
+def _empty_store(storage, keep: set = frozenset()) -> tuple[int, list[str]]:
+    """Remove everything under ``storage`` but the card (and any top-level name in
+    ``keep``). Returns ``(files removed, paths that could not be removed)``."""
+    root = storage.root.replace("\\", "/").rstrip("/")
+
+    def rel(path) -> str:
+        p = str(path).replace("\\", "/").rstrip("/")
+        return p[len(root) + 1:] if p.startswith(root + "/") else p.rsplit("/", 1)[-1]  # debt-ok: a file path, not a name
+
+    try:
+        files = [f for f in storage.walk_files() if f != CARD and f.split("/")[0] not in keep]
+    except Exception:
+        files = []
+    failed: list[str] = []
+    for entry in storage.ls(""):
+        name = rel(entry)
+        if name in keep:
+            continue
+        targets = ([e for e in storage.ls(WORKSPACE_META) if rel(e) != CARD]
+                   if name == WORKSPACE_META else [entry])
+        for target in targets:
+            try:
+                storage.fs.rm(target, recursive=True)
+            except Exception as exc:
+                failed.append(f"{rel(target)} ({type(exc).__name__})")
+    return len(files), failed
 
 
 def delete_workspace(

@@ -59,6 +59,16 @@ def _put(session_id: str, sess: Any) -> None:
         _dispose(oldest)
 
 
+def forget_workspace(ws_id: str) -> int:
+    """Close every agent session of ``ws_id`` (its workspace was emptied: a session
+    would still hold the mapping and build of the files that are gone). Returns how
+    many were open."""
+    doomed = [sid for sid, sess in _SESSIONS.items() if getattr(sess, "ws_id", None) == ws_id]
+    for sid in doomed:
+        _dispose(_SESSIONS.pop(sid))
+    return len(doomed)
+
+
 def _new_session(ctx: WorkspaceContext):
     from onboarding_agent.headless import AgentSession
     from .deps import ws_root

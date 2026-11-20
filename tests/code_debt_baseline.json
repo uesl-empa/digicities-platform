@@ -147,7 +147,7 @@
   "backend/service_catalog.py": 1,
   "backend/workspace/connections.py": 3,
   "backend/workspace/creation.py": 2,
-  "backend/workspace/deletion.py": 7,
+  "backend/workspace/deletion.py": 4,
   "backend/workspace/graphdb_provisioning.py": 3,
   "backend/workspace/mirror.py": 2,
   "backend/workspace/paths.py": 2,
