@@ -9,7 +9,8 @@ files (`resources/`) and anything outside the layout, and a remote-backed
 workspace kept every file in the server's working copy, which the agent reads
 and a later push would publish again. Now every file but the card goes, in the
 store and the working copy; the layout is put back. The API route has the id
-typed back and closes the workspace's open agent chats.
+typed back and closes the workspace's open agent chats. Clearing and deleting
+are for the owner, an editor or an admin, never for someone who only sees it.
 """
 from __future__ import annotations
 
@@ -98,6 +99,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import backend.workspace as bw  # noqa: E402
 from apps.api import agent as api_agent  # noqa: E402
+from apps.api.auth_local import current_user_optional  # noqa: E402
 from apps.api.deps import get_ctx  # noqa: E402
 from apps.api.main import app  # noqa: E402
 
@@ -125,3 +127,23 @@ def test_the_route_clears_and_closes_the_workspaces_chats(client, monkeypatch):
     r = c.post("/api/workspaces/ws1/clear", json={"confirm": "ws1"})
     assert r.status_code == 200 and cleared == ["ws1"]
     assert r.json()["chats_closed"] == 1 and list(api_agent._SESSIONS) == ["b"]
+
+
+@pytest.mark.parametrize("call", ["clear", "delete"])
+def test_a_user_who_only_sees_a_workspace_can_neither_clear_nor_delete_it(client, monkeypatch, call):
+    """Shared with them to look at, not to empty or remove: owner, editor or admin only."""
+    c, cleared = client
+    deleted = []
+    monkeypatch.setattr(bw, "delete_workspace", lambda ws, **k: deleted.append(ws) or {
+        "files_removed": True, "dataset_dropped": True, "registry_entry_removed": False})
+    from backend.db import workspaces_repo
+    monkeypatch.setattr(workspaces_repo, "can_edit", lambda ws, uid: uid == "owner")
+    app.dependency_overrides[current_user_optional] = lambda: {"id": "viewer", "is_admin": False}
+    r = (c.post("/api/workspaces/ws1/clear", json={"confirm": "ws1"}) if call == "clear"
+         else c.delete("/api/workspaces/ws1"))
+    assert r.status_code == 403 and cleared == [] and deleted == []
+
+    app.dependency_overrides[current_user_optional] = lambda: {"id": "owner", "is_admin": False}
+    r = (c.post("/api/workspaces/ws1/clear", json={"confirm": "ws1"}) if call == "clear"
+         else c.delete("/api/workspaces/ws1"))
+    assert r.status_code == 200 and (cleared if call == "clear" else deleted) == ["ws1"]

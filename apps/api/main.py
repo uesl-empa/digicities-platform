@@ -504,14 +504,21 @@ def get_workspace(ctx: WorkspaceContext = Depends(get_ctx)) -> WorkspaceSummary:
 
 @app.delete("/api/workspaces/{workspace_id}", tags=["workspaces"])
 def delete_workspace(drop_dataset: bool = True,
-                     ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
+                     ctx: WorkspaceContext = Depends(get_ctx),
+                     user: dict | None = Depends(current_user_optional)) -> dict[str, Any]:
     """Delete a workspace: its files, its triplestore dataset, its registration.
 
     Wraps ``backend.workspace.delete_workspace`` — the exact call behind the
-    Streamlit landing page's danger zone. Bundled demos are refused (403).
-    ``drop_dataset=false`` keeps the triplestore dataset (mirrors the
-    Streamlit "keep the triplestore dataset" checkbox).
+    Streamlit landing page's danger zone. Owner, editor or admin only, as for a
+    clear: seeing a workspace (shared with you) is not leave to delete it.
+    Bundled demos are refused (403). ``drop_dataset=false`` keeps the
+    triplestore dataset (mirrors the Streamlit "keep the triplestore dataset"
+    checkbox).
     """
+    from backend.db import workspaces_repo
+    if not ((user and user.get("is_admin"))
+            or workspaces_repo.can_edit(ctx.id, user["id"] if user else None)):
+        raise HTTPException(status_code=403, detail="Only the owner or an editor can delete this workspace.")
     from backend.workspace import WorkspaceProtected, delete_workspace as _delete
     try:
         result = _delete(ctx.id, drop_dataset=drop_dataset, ctx=ctx)
