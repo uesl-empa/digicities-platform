@@ -145,6 +145,32 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
             return f'"{int(num)}"^^xsd:integer'
         return number_literal(num)
 
+    def date_literal(value):
+        """A date as a Turtle literal, typed only as what it is: a date, or a
+        time stamp at midnight (how a spreadsheet holds a date), is an
+        xsd:date; a time stamp with a time of day is an xsd:dateTime; text
+        that is neither stays text, never an xsd:date it could not be."""
+        if isinstance(value, datetime.datetime):
+            stamp = value
+        elif isinstance(value, datetime.date):
+            return f'"{value.isoformat()}"^^xsd:date'
+        else:
+            text, stamp = str(value).strip(), None
+            for fmt in ('%d.%m.%Y', '%d/%m/%Y'):
+                try:
+                    stamp = datetime.datetime.strptime(text, fmt)
+                    break
+                except ValueError:
+                    continue
+            if stamp is None:
+                try:
+                    stamp = datetime.datetime.fromisoformat(text)
+                except ValueError:
+                    return f'"{_lit(text)}"'
+        if stamp.time() == datetime.time(0) and stamp.tzinfo is None:
+            return f'"{stamp.date().isoformat()}"^^xsd:date'
+        return f'"{stamp.isoformat()}"^^xsd:dateTime'
+
     def generate_instance_uri(project_uri, sheet_name, row_id, uri_mode):
         """Generate instance URI based on the specified URI mode.
 
@@ -407,18 +433,7 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                     elif attr_name_r == "comment":
                         ref_props.append(f'\trdfs:comment "{_lit(val_str)}"')
                     elif attr_name_r == "AccessDate":
-                        if isinstance(val, (datetime.datetime, datetime.date)):
-                            date_str = val.strftime('%Y-%m-%d') if hasattr(val, 'strftime') else str(val)
-                        else:
-                            parsed = None
-                            for fmt in ['%Y-%m-%d', '%d.%m.%Y', '%d/%m/%Y']:
-                                try:
-                                    parsed = datetime.datetime.strptime(val_str, fmt).strftime('%Y-%m-%d')
-                                    break
-                                except ValueError:
-                                    continue
-                            date_str = parsed if parsed else val_str
-                        ref_props.append(f'\tdcterms:dateAccessed "{_lit(date_str)}"^^xsd:date')
+                        ref_props.append(f'\tdcterms:dateAccessed {date_literal(val)}')
 
                 reference_declarations.append(" ;\n".join(ref_props) + " .")
                 reference_declarations.append("")
