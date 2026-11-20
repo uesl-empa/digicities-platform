@@ -649,6 +649,8 @@ class RobustTTL2YAMLProcessor:
         anything with a currency, ``{"per": KiloW-HR, "currency": CHF}``. None
         when the data states none, or more than one."""
         units = {_code(u) for n in nodes for u in self.g.objects(n, self.QUDT.unit)} - {""}
+        if not units and nodes and (ratio := self._ratio_unit(nodes[0])):
+            units = {ratio}
         currencies = {c for n in nodes if (c := _code(self._currency(n)))}
         unit = next(iter(units)) if len(units) == 1 else None
         if cost or currencies:
@@ -660,6 +662,18 @@ class RobustTTL2YAMLProcessor:
             return out or None
         return unit
 
+    def _ratio_unit(self, node: URIRef) -> Optional[str]:
+        """A ratio's unit, its numerator per its denominator (``KiloGM-PER-KiloW-HR``),
+        from the ``hasRatioUnits`` its class states; None for any other value."""
+        direct = list(self.g.objects(node, RDF.type))
+        for cls in direct + sorted(self._classes_of(node) - set(direct), key=str):
+            for ratio in self.view.objects(cls, self.DICI.hasRatioUnits):
+                num = next(self.view.objects(ratio, self.DICI.numeratorUnit), None)
+                den = next(self.view.objects(ratio, self.DICI.denominatorUnit), None)
+                if num is not None and den is not None:
+                    return f"{_code(num)}-PER-{_code(den)}"
+        return None
+
     def _series_nodes(self, attr: URIRef) -> List[URIRef]:
         """The attribute node and the series nodes it holds its series on."""
         return [attr] + [o for o in self.g.objects(attr, None)
@@ -667,7 +681,7 @@ class RobustTTL2YAMLProcessor:
 
     def _converted(self, attr: URIRef, spec: ValueSpec, value: float) -> float:
         """``value`` of the attribute node ``attr`` in the field's unit."""
-        unit = self.g.value(attr, self.QUDT.unit)
+        unit = self.g.value(attr, self.QUDT.unit) or self._ratio_unit(attr)
         kind = kind_of_node(self.view, attr)
         if kind in (AttributeKind.UNIT_BASED_COST, AttributeKind.SIMPLE_COST):
             out = convert_cost(value, str(unit) if unit is not None else None,
@@ -687,6 +701,8 @@ class RobustTTL2YAMLProcessor:
         it must already be in the field's unit."""
         nodes = self._series_nodes(attr)
         units = {str(u) for n in nodes for u in self.g.objects(n, self.QUDT.unit)}
+        if not units and (ratio := self._ratio_unit(attr)):
+            units = {ratio}
         if len(units) > 1:
             raise UnitRefused(f"the series states more than one unit ({', '.join(sorted(units))})")
         unit = next(iter(units), None)
