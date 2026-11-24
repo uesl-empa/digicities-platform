@@ -296,9 +296,11 @@ def test_submit_keeps_the_files_and_serves_them(service, tmp_path, monkeypatch, 
 
     api_app.dependency_overrides[get_ctx] = lambda: Ctx()
     base = "/api/workspaces/testws/submission"
+    # The payload as the contract shapes it (each area carries its fraction):
+    # submit checks a payload against its contract and refuses one it does not fit.
     got = api_client.post(f"{base}/submit", json={
         "template_file": "Svc.yaml", "scenario_file": "s1.ttl",
-        "payload": {"service_name": "x", "scenario_data": {"fraction": 0.5, "area_block": [{"area": "A"}]}}}).json()
+        "payload": {"service_name": "x", "scenario_data": {"area_block": [{"area": "A", "fraction": 0.5}]}}}).json()
     assert got["ok"] is True
     entry = got["result_files"][0]
     assert entry["instance"] == "A" and entry["saved"].startswith("results/AreaProfile/s1_")
