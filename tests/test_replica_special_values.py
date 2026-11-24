@@ -71,7 +71,7 @@ def test_infinity_is_a_valid_double(tmp_path):
         assert lit.datatype == XSD.double, (key, lit.n3())
         assert math.isinf(lit.toPython())
     assert values["P2.Rating"].toPython() < 0
-    assert values["P2.MaxFlow"].datatype == XSD.decimal
+    assert values["P2.MaxFlow"].datatype == XSD.integer      # a whole number stays whole
     assert float(values["P2.MaxFlow"]) == 40.0
 
 

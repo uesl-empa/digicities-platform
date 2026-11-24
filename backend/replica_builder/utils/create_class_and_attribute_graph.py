@@ -121,6 +121,17 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
             return f'"{"INF" if num > 0 else "-INF"}"^^xsd:double'
         return f'"{format_decimal(num)}"^^xsd:decimal'
 
+    def measured_literal(value):
+        """A measured value or a cost as a Turtle literal, in the form the cell
+        gives it: a whole number written as one (`6`, a count) stays a whole
+        number, as a simple value does; `6.0` and `6.5` are decimals."""
+        import numpy as np
+        if isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_)):
+            return f'"{int(value)}"^^xsd:integer'
+        if isinstance(value, str) and re.fullmatch(r"-?(0|[1-9][0-9]*)", value.strip()):
+            return f'"{int(value.strip())}"^^xsd:integer'
+        return number_literal(float(value))
+
     def simple_value_literal(value):
         """A simple value as a Turtle literal, in the form the cell gives it.
         Text stays text, so a code with leading zeros keeps them."""
@@ -886,7 +897,7 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             numeric_val = float(value)
                             if not math.isnan(numeric_val):
-                                attr_lines.append(f'\tqudt:value {number_literal(numeric_val)} ;')
+                                attr_lines.append(f'\tqudt:value {measured_literal(value)} ;')
                             else:
                                 attr_lines.append(f'\tqudt:value "{_lit(value)}"^^xsd:string ;')
                         except:
@@ -942,16 +953,25 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             # Check for full timestamp (ISO format or similar)
                             if 'T' in value_str or (':' in value_str and len(value_str) > 5):
-                                # Try parsing as datetime
-                                for fmt in ['%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S', '%d.%m.%Y %H:%M:%S']:
+                                # A time stamp as ISO 8601 writes it, its offset kept
+                                # (`2026-10-08T06:10:00+02:00`), or day first.
+                                try:
+                                    dt = datetime.datetime.fromisoformat(value_str.replace('Z', '+00:00'))
+                                except ValueError:
                                     try:
-                                        dt = datetime.datetime.strptime(value_str, fmt)
-                                        temporal_value = dt.strftime('%Y-%m-%dT%H:%M:%S')
-                                        temporal_type = "xsd:dateTime"
-                                        attr_lines.append(f"\tdici_onto:hasTemporalPrecision dici_onto:DateTime")
-                                        break
-                                    except:
-                                        continue
+                                        dt = datetime.datetime.strptime(value_str, '%d.%m.%Y %H:%M:%S')
+                                    except ValueError:
+                                        dt = None
+                                if dt is not None and isinstance(value, datetime.datetime) \
+                                        and dt.time() == datetime.time(0) and dt.tzinfo is None:
+                                    # A spreadsheet holds a date as a time stamp at midnight.
+                                    temporal_value = dt.date().isoformat()
+                                    temporal_type = "xsd:date"
+                                    attr_lines.append(f"\tdici_onto:hasTemporalPrecision dici_onto:Date")
+                                elif dt is not None:
+                                    temporal_value = dt.isoformat()
+                                    temporal_type = "xsd:dateTime"
+                                    attr_lines.append(f"\tdici_onto:hasTemporalPrecision dici_onto:DateTime")
 
                             # Check for date with month (MM.YYYY or YYYY-MM or YYYY/MM)
                             elif '.' in value_str or '-' in value_str or '/' in value_str:
@@ -1103,7 +1123,7 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             numeric_val = float(value)
                             if not math.isnan(numeric_val):
-                                attr_lines.append(f'\tqudt:value {number_literal(numeric_val)} ;')
+                                attr_lines.append(f'\tqudt:value {measured_literal(value)} ;')
                             else:
                                 attr_lines.append(f'\tqudt:value "{_lit(value)}"^^xsd:string ;')
                         except:
@@ -1150,7 +1170,7 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             numeric_val = float(value)
                             if not math.isnan(numeric_val):
-                                attr_lines.append(f'\tqudt:value {number_literal(numeric_val)} ;')
+                                attr_lines.append(f'\tqudt:value {measured_literal(value)} ;')
                             else:
                                 attr_lines.append(f'\tqudt:value "{_lit(value)}"^^xsd:string ;')
                         except:

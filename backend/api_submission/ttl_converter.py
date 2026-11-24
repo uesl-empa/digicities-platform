@@ -625,7 +625,8 @@ class RobustTTL2YAMLProcessor:
                     self._converted(attr, spec, 1.0)   # no limit stays no limit, if the unit fits
                     return _with_unit(value, self._unit_sent(spec, value))
                 raise UnitRefused("the value is not a number")
-            return _with_unit(self._converted(attr, spec, float(value)), self._unit_sent(spec, value))
+            # The value as held: a whole number asked for in its own unit stays whole.
+            return _with_unit(self._converted(attr, spec, value), self._unit_sent(spec, value))
         except UnitRefused as exc:
             return refused(f"{ref.text} of {self._extract_name(str(context))}: {exc}")
 
@@ -818,14 +819,12 @@ class RobustTTL2YAMLProcessor:
             if category is not None:
                 return category
 
-        # Handle event/temporal
+        # A moment is sent as the graph holds it, in its precision: a year
+        # (`1990`), a month (`2026-10`), a day (`2026-10-05`), a time stamp with
+        # its offset. It was cut to `01-01-<year>`: every date the 1st of January.
         if kind is AttributeKind.EVENT:
             for val in self.g.objects(attr_uri, self.DICI.hasTemporalValue):
-                val_str = str(val)
-                year_match = re.search(r'(\d{4})', val_str)
-                if year_match:
-                    return f"01-01-{year_match.group(1)}"
-                return val_str
+                return str(val)
 
         # CurveAttribute stores its points in dici_onto:hasDataPoints (a JSON
         # [[x, y], ...] literal) with axis units alongside — return a

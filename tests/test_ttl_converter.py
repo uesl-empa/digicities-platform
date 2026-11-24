@@ -165,9 +165,11 @@ def test_categorical_attribute_resolves_to_category_value(payload):
     assert b["heatingSupply"] == "ElectricallyHeated"
 
 
-def test_event_attribute_resolves_to_year_date(payload):
+def test_event_attribute_is_sent_in_its_precision(payload):
+    """A month the graph holds (`2019-06`) is sent as that month, not cut to
+    `01-01-2019`."""
     b = payload["scenario_data"]["building"][0]
-    assert b["commissioningDate"] == "01-01-2019"
+    assert b["commissioningDate"] == "2019-06"
 
 
 def test_missing_attribute_is_omitted(payload):
