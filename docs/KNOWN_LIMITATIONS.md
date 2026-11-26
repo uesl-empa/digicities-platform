@@ -88,13 +88,16 @@ agent's meaning check reports them).
 Since: the next platform release (unreleased) and core ontology 0.10.0.
 Status: open. Edit `workspace_meta/metadata.json`, then provision.
 
-**Four general attributes carry energy default units.**
-What: in the core, `FlowRate` and `FlowCapacity` (on `Flow`) and `ProcessCapacity` (on
-`Process`) default to kW, and `StorageCapacity` (on `Storage`) to kWh.
-Impact: a default unit is advisory, but a flow of goods or water is not measured in kW.
-Since: core ontology 0.10.0 (the split kept them as they were).
-Status: a decision for the author: drop the defaults from the core, or move them to the
-energy module.
+**A workspace cannot give a core attribute a default unit of its own.**
+What: since core ontology 0.10.0 the core gives four general attributes no default unit
+(`FlowRate`, `FlowCapacity`, `ProcessCapacity`, `StorageCapacity`); the energy module gives
+them kW and kWh. A workspace on the core alone, or with another module, reads them with no
+default, and its extension cannot set one: the Ontology Manager sets a default unit only on
+a class of the extension.
+Impact: the Replica Builder stamps no unit on such a value given without one, so the data
+must state the unit.
+Since: the next platform release (unreleased) and core ontology 0.10.0.
+Status: open. State the unit in the data.
 
 ## Scenarios and assumptions
 

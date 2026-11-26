@@ -187,3 +187,17 @@ def test_the_api_lists_the_vendored_modules():
     body = TestClient(app).get("/api/ontology/modules").json()
     energy = next(m for m in body["modules"] if m["name"] == "energy")
     assert energy["label"] and energy["description"] and energy["version"]
+
+
+def test_a_default_unit_comes_from_the_workspaces_modules(tmp_path):
+    """The core leaves a general attribute's unit to its modules: a workspace that
+    uses the energy module stamps a flow rate given without a unit in kW, one on
+    the core alone stamps nothing and keeps the value's own unit."""
+    from backend.replica_builder.utils.default_units import load_workspace_default_units
+    if "energy" not in ontology_modules.available():
+        pytest.skip("the vendored ontology has no energy module")
+    energy = load_workspace_default_units(storage=_workspace(tmp_path / "a", {"ontology_modules": ["energy"]}))
+    core_only = load_workspace_default_units(storage=_workspace(tmp_path / "b", {"ontology_modules": []}))
+    assert energy.get("FlowRate") == "KiloW" and energy.get("StorageCapacity") == "KiloW-HR"
+    assert "FlowRate" not in core_only and "StorageCapacity" not in core_only
+    assert core_only.get("Efficiency") == energy.get("Efficiency")    # the core's own units stay
