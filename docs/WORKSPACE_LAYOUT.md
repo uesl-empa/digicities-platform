@@ -82,6 +82,8 @@ The Digicities platform's local-mode bootstrap (`services/graphdb/init.sh` and t
 }
 ```
 
+`ontology_modules` (optional) names the domain modules of the ontology the workspace uses beside the core, for example `["energy"]`; `[]` is the core alone. Without the key the workspace uses every module the platform vendors, which is how every workspace made before the split reads. Provisioning loads the core and these modules into the workspace's graph, the Ontology Manager checks extensions against them, and the onboarding agent maps against them. A name the platform does not vendor is refused (`GET /api/ontology/modules` lists them). Set it when creating the workspace (`POST /api/workspaces`); changing it later changes what the next provisioning loads.
+
 `workspace_meta/image.png` (or `.jpg`): optional thumbnail rendered in the workspace switcher. About 400 by 300 px.
 
 The onboarding agent keeps its own records here too, so a later chat (or a restarted server) can pick up where the last one left off:

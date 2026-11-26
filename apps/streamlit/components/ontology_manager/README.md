@@ -29,7 +29,7 @@ Pure Python logic lives in `backend/ontology_manager/`. The Streamlit UI shell i
 
 ## Storage
 
-- **Global (read-only):** `global/ontology/` — core ontology + imports
+- **Global (read-only):** `global/ontology/` — core ontology, domain modules (`modules/<name>/`) + imports. A workspace builds on the core and the modules its card names (`ontology_modules`; no key = all); a core modification writes the core file alone.
 - **Workspace (editable):** `<workspace>/ontology/` — extensions, exports, mappings, temp
 
 ## Usage

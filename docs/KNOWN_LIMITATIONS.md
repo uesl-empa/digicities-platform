@@ -77,6 +77,23 @@ Since: core ontology 0.5.0 or earlier.
 Status: planned (a persistent IRI service such as w3id.org, and a Zenodo DOI per release).
 Changing IRIs needs a migration plan.
 
+**No choice of ontology modules in the web app.**
+What: since core ontology 0.10.0 a workspace uses the core and the domain modules its card
+names (`ontology_modules`). The API takes the choice when a workspace is created; the React
+app has no picker, so a workspace it creates uses every vendored module.
+Impact: a workspace outside energy made in the app still loads the energy module. It does no
+harm (a module only adds terms), but the agent offers energy classes there too.
+Since: the next platform release (unreleased) and core ontology 0.10.0.
+Status: open. Set the key through the API or in the card by hand.
+
+**Four general attributes carry energy default units.**
+What: in the core, `FlowRate` and `FlowCapacity` (on `Flow`) and `ProcessCapacity` (on
+`Process`) default to kW, and `StorageCapacity` (on `Storage`) to kWh.
+Impact: a default unit is advisory, but a flow of goods or water is not measured in kW.
+Since: core ontology 0.10.0 (the split kept them as they were).
+Status: a decision for the author: drop the defaults from the core, or move them to the
+energy module.
+
 ## Scenarios and assumptions
 
 **Sub-scenarios can only change attribute values.**

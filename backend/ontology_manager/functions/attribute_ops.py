@@ -162,7 +162,7 @@ class AttributeMixin:
             if core_mod:
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -268,7 +268,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -339,7 +339,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -523,7 +523,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -550,7 +550,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -644,7 +644,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -676,7 +676,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 

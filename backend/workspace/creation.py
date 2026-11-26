@@ -71,8 +71,14 @@ def create_workspace(
     location: str = "",
     provision_graph: bool = True,
     nextcloud_opts: Optional[dict] = None,
+    ontology_modules: Optional[list] = None,
 ) -> WorkspaceContext:
     """Create + initialise a new workspace and return its WorkspaceContext.
+
+    ontology_modules: the domain modules of the ontology the workspace uses
+    (``["energy"]``; ``[]`` for the core alone). None writes no choice, so the
+    workspace uses every vendored module. A name no vendored module has is
+    refused before anything is created.
 
     backend: "local" (filesystem under $USECASES_DIR) or "nextcloud" (WebDAV).
     Default: the installation's store (``STORAGE_BACKEND`` — see
@@ -98,6 +104,10 @@ def create_workspace(
 
     if workspace_id_exists(ws_id):
         raise ValueError(f"A workspace with id '{ws_id}' already exists.")
+
+    if ontology_modules is not None:
+        from backend import ontology_modules as _modules
+        ontology_modules = _modules.check(ontology_modules)
 
     if backend == "local":
         root = _usecases_dir() / ws_id
@@ -132,6 +142,8 @@ def create_workspace(
         "version": "0.1.0",
         "created_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
     }
+    if ontology_modules is not None:
+        meta["ontology_modules"] = ontology_modules
     storage.write_text("workspace_meta/metadata.json", json.dumps(meta, indent=2))
 
     # 3. fsspec/other backends aren't auto-discovered — register them in the

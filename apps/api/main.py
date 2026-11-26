@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Any
+from typing import Any, Optional
 
 # Windows consoles default to a legacy codepage (cp1252); backend progress
 # prints use emoji and must never crash a request over an un-encodable glyph.
@@ -278,6 +278,15 @@ def health() -> dict[str, str]:
     return out
 
 
+@app.get("/api/ontology/modules", tags=["meta"])
+def ontology_modules_available() -> dict[str, Any]:
+    """The domain modules of the ontology this installation vendors, beside the
+    core (which names no domain). A workspace names the ones it uses when it is
+    created (``ontology_modules``); a workspace that names none uses them all."""
+    from backend import ontology_modules
+    return {"modules": ontology_modules.available()}
+
+
 def _sort_workspaces(out: list[WorkspaceSummary], sort: str) -> None:
     """In place, matching the frontend's own (pre-pagination) client sort exactly:
     the chosen key, then bundled demos pinned first (stable, so it layers on top)."""
@@ -345,6 +354,9 @@ class CreateWorkspace(BaseModel):
     workspace_type: str = ""
     location: str = ""
     visibility: str = "private"        # 'private' (owner-only) | 'shared'
+    # The ontology's domain modules the workspace uses (GET /api/ontology/modules);
+    # left out: every vendored module, [] the core alone.
+    ontology_modules: Optional[list[str]] = None
 
 
 @app.post("/api/workspaces", response_model=WorkspaceSummary, tags=["workspaces"])
@@ -367,6 +379,7 @@ def create_workspace(body: CreateWorkspace,
             # No per-workspace choice: the installation's store (STORAGE_BACKEND —
             # NextCloud on a deployment, a local folder for testing).
             provision_graph=True,
+            ontology_modules=body.ontology_modules,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Create failed: {exc}") from exc
@@ -482,7 +495,15 @@ def workspace_info(ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
         "nextcloud": False,
         "triplestore": True,
         "updated_at": workspace_last_updated(root) if root.exists() else None,
+        "ontology_modules": _workspace_modules(meta),
     }
+
+
+def _workspace_modules(meta: dict) -> list[str]:
+    """The domain modules a workspace uses: its card's choice, else every vendored one."""
+    from backend import ontology_modules
+    names = ontology_modules.from_metadata(meta)
+    return ontology_modules.available() if names is None else names
 
 
 @app.get("/api/workspaces/{workspace_id}", response_model=WorkspaceSummary, tags=["workspaces"])

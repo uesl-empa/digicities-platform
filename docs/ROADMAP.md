@@ -9,8 +9,9 @@ first example of this pattern; the items below extend it.
 
 ## 1. Configurable core-ontology source
 
-Today the platform ships a frozen copy of the core ontology in
-`data/ontology/dici_onto_core.ttl`, and the Ontology Manager auto-loads it. This
+Today the platform ships a frozen copy of the core ontology and its domain modules in
+`data/ontology/` (`dici_onto_core.ttl`, `modules/<name>/`), and the Ontology Manager
+auto-loads the core and the modules the workspace's card names. This
 couples the platform to whatever ontology version shipped with it.
 
 Let the user choose where the core ontology comes from, so they can stay current
@@ -19,7 +20,7 @@ without waiting for a new platform release:
 - **Workspace / vendored copy** (default). Always works, no network. The offline-safe
   baseline.
 - **GitHub release.** Pull a specific tagged version from
-  `uesl-empa/digicities-ontology` (`core/dici_onto_core.ttl`), defaulting to the
+  `uesl-empa/digicities-ontology` (`core/dici_onto_core.ttl` and `modules/`), defaulting to the
   latest. Fetch, cache into the global ontology dir, then reload into the
   `<ontology_dici_onto>` graph.
 - **GraphDB.** Use whatever ontology is already loaded in the connected
@@ -32,8 +33,8 @@ Upstream" feature (pull latest, extend, propose, released, pull latest).
 
 Design notes:
 - Offline first. Never block startup on a network call; fall back to the vendored copy.
-- Pin the chosen version per workspace (store it in `workspace_meta`) so a project does
-  not silently shift ontology versions mid-way.
+- Pin the chosen version per workspace (store it in `workspace_meta`, as the card already
+  stores its `ontology_modules`) so a project does not silently shift ontology versions mid-way.
 - Show the active ontology version in the UI, and warn when sources disagree (for
   example GraphDB has v0.1 but an extension references v0.2 classes).
 - Needs `digicities-ontology` to be reachable — public, or a token / configurable repo

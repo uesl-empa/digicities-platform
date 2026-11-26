@@ -218,7 +218,7 @@ def _stub_triplestore(monkeypatch, prov, uploads):
             return True
 
     monkeypatch.setattr(prov, "get_backend", lambda: _Backend())
-    monkeypatch.setattr(prov, "_core_ttl_path", lambda: Path("no-such-core.ttl"))
+    monkeypatch.setattr(prov, "_schema_files", lambda storage: [Path("no-such-core.ttl")])
     monkeypatch.setattr(prov, "clear_default_graph", lambda repo_id, base_url=None: True)
     monkeypatch.setattr(prov, "clear_graph", lambda repo_id, graph_iri, base_url=None: True)
     monkeypatch.setattr(prov, "_collections_fingerprint", lambda repo_id, *pred: None)

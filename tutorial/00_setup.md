@@ -10,7 +10,7 @@ If you'd rather not run each step by hand, the repo ships a launcher that does t
 python tutorial/start_tutorial.py
 ```
 
-It runs `docker compose up -d`, waits for Fuseki to be healthy, creates the `workspace_demo` dataset, loads the core ontology plus `sample_data/alpine_village.ttl`, and opens Jupyter Lab on `01_ontology_basics.ipynb`. The sections below describe what the launcher is doing under the hood (and are what you'll run if you prefer to drive each step yourself).
+It runs `docker compose up -d`, waits for Fuseki to be healthy, creates the `workspace_demo` dataset, loads the core ontology and its domain modules (the village uses energy classes) plus `sample_data/alpine_village.ttl`, and opens Jupyter Lab on `01_ontology_basics.ipynb`. The sections below describe what the launcher is doing under the hood (and are what you'll run if you prefer to drive each step yourself).
 
 ## 1. Start the services
 
@@ -96,6 +96,12 @@ create_repository("workspace_demo", "Digicities tutorial sandbox")
 # Core ontology → default graph (bare "" target = the dataset's default graph).
 with open("services/graphdb/ontology/dici_onto_core.ttl", encoding="utf-8") as f:
     upload_ttl_to_graph("workspace_demo", "", f.read(), replace=True)
+
+# The domain modules, added beside it (the village's classes are in the energy module).
+import glob
+for module in sorted(glob.glob("services/graphdb/ontology/modules/*/dici_onto_*.ttl")):
+    with open(module, encoding="utf-8") as f:
+        upload_ttl_to_graph("workspace_demo", "", f.read(), replace=False)
 
 # Alpine Village → the tutorial named graph.
 with open("tutorial/sample_data/alpine_village.ttl", encoding="utf-8") as f:

@@ -460,6 +460,20 @@
             "title": "Name",
             "type": "string"
           },
+          "ontology_modules": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ontology Modules"
+          },
           "visibility": {
             "default": "private",
             "title": "Visibility",
@@ -1953,6 +1967,30 @@
         ]
       }
     },
+    "/api/ontology/modules": {
+      "get": {
+        "description": "The domain modules of the ontology this installation vendors, beside the\ncore (which names no domain). A workspace names the ones it uses when it is\ncreated (``ontology_modules``); a workspace that names none uses them all.",
+        "operationId": "ontology_modules_available_api_ontology_modules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ontology Modules Available Api Ontology Modules Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ontology Modules Available",
+        "tags": [
+          "meta"
+        ]
+      }
+    },
     "/api/storage": {
       "get": {
         "description": "Where this installation keeps workspace files — shown when creating a workspace.\n``{backend: nextcloud|local, label, location}``: the NextCloud host (never\ncredentials), or the folder on your drive when testing locally.",
@@ -2112,7 +2150,7 @@
     },
     "/api/workspaces/{workspace_id}": {
       "delete": {
-        "description": "Delete a workspace: its files, its triplestore dataset, its registration.\n\nWraps ``backend.workspace.delete_workspace`` — the exact call behind the\nStreamlit landing page's danger zone. Bundled demos are refused (403).\n``drop_dataset=false`` keeps the triplestore dataset (mirrors the\nStreamlit \"keep the triplestore dataset\" checkbox).",
+        "description": "Delete a workspace: its files, its triplestore dataset, its registration.\n\nWraps ``backend.workspace.delete_workspace`` — the exact call behind the\nStreamlit landing page's danger zone. Owner, editor or admin only, as for a\nclear: seeing a workspace (shared with you) is not leave to delete it.\nBundled demos are refused (403). ``drop_dataset=false`` keeps the\ntriplestore dataset (mirrors the Streamlit \"keep the triplestore dataset\"\ncheckbox).",
         "operationId": "delete_workspace_api_workspaces__workspace_id__delete",
         "parameters": [
           {
@@ -5257,7 +5295,7 @@
     },
     "/api/workspaces/{workspace_id}/ontology/meta": {
       "get": {
-        "description": "Form vocabulary: attribute types, QUDT unit codes, temporal precisions.",
+        "description": "Form vocabulary: attribute types, QUDT unit codes, temporal precisions, and the\ndomain modules of the ontology this workspace builds on.",
         "operationId": "meta_api_workspaces__workspace_id__ontology_meta_get",
         "parameters": [
           {

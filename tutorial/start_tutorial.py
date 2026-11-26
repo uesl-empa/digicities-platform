@@ -76,9 +76,10 @@ SAMPLE_GRAPH_IRI = "https://digicities.info/tutorial/alpine_village"
 BUILDER_CLASSES_IRI = "http://classes_and_attributes"
 BUILDER_SYSTEM_IRI = "http://system_description"
 SAMPLE_TTL = TUTORIAL_DIR / "sample_data" / "alpine_village.ttl"
-# Core ontology, loaded into the tutorial dataset's default graph so the
-# notebooks' clause-less ontology queries resolve.
+# Core ontology and its domain modules, loaded into the tutorial dataset's
+# default graph so the notebooks' clause-less ontology queries resolve.
 CORE_TTL = REPO_ROOT / "services" / "graphdb" / "ontology" / "dici_onto_core.ttl"
+MODULE_TTLS = sorted((CORE_TTL.parent / "modules").glob("*/dici_onto_*.ttl"))
 
 # NextCloud seed content. Uploaded when the overlay is active. Layout:
 #   nextcloud/ontology_extensions/*.ttl  → {workspace}/ontology/extensions/
@@ -205,6 +206,14 @@ def load_sample_data() -> None:
             REPO_NAME, "", CORE_TTL.read_text(encoding="utf-8"), replace=True
         ):
             die("core ontology upload failed — check Fuseki admin credentials")
+        # The sample village is an energy system, so its classes come from the
+        # energy module: every vendored module goes in beside the core.
+        for module in MODULE_TTLS:
+            info(f"loading ontology module → default graph  [{module.name}]")
+            if not upload_ttl_to_graph(
+                REPO_NAME, "", module.read_text(encoding="utf-8"), replace=False
+            ):
+                die(f"ontology module upload failed ({module.name})")
     else:
         info(
             f"WARNING: core ontology TTL missing ({CORE_TTL}) — the ontology "

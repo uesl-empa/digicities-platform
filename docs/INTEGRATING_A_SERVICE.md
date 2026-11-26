@@ -28,7 +28,7 @@ Write these down. They drive everything below.
 
 Every input the service needs should be a described concept, not a bare number.
 
-- For each input, find an existing attribute class in the core ontology and reuse it
+- For each input, find an existing attribute class in the core ontology or a domain module and reuse it
   (the optimizer's floor area reused core `GroundFloorArea`). If it does not exist,
   add it in your workspace's `ontology/extensions/<name>.ttl`.
 - A new attribute is a class that is a subclass of two things: its kind

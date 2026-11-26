@@ -44,15 +44,16 @@ All workspace-scoped paths start with `/api/workspaces/{id}`, shortened to `…`
 |--------|------|-------|
 | GET  | `/health` | — |
 | GET  | `/api/workspaces` | `load_registry()` + `workspace_last_updated` (newest first) |
-| POST | `/api/workspaces` | `backend.workspace.create_workspace` |
+| POST | `/api/workspaces` | `backend.workspace.create_workspace`; optional `ontology_modules` (the domain modules the workspace uses; left out = every vendored one, `[]` = the core alone; an unknown name is a 400) |
+| GET  | `/api/ontology/modules` | `backend.ontology_modules.available`: the domain modules vendored beside the core |
 | GET  | `…` | `registry.by_id` |
-| GET  | `…/info` | workspace metadata + activity stamp for the sidebar |
+| GET  | `…/info` | workspace metadata + activity stamp for the sidebar; `ontology_modules` is the modules the workspace uses |
 | POST | `…/provision` | `ensure_workspace_repo` |
 | POST | `…/query` | `UnifiedGraphDBClient.sparql_api_query` |
 | GET  | `…/components`, `…/components/{name}` | Digital Replica Explorer reads; the table also returns `config_columns` / `configuration` / `has_config` (service configuration parameters that apply to the instances, hidden behind a toggle in the UI) |
 | GET  | `…/configurations` | every service configuration profile: its service, the components it applies to, its parameters |
 | GET  | `…/recommendations` | Instance Inspector recommendations |
-| *    | `…/ontology/…` (24 routes) | `OntologyFunctions` — extensions, components, attributes, links, categories, named individuals, mappings, export, publish, upload |
+| *    | `…/ontology/…` (24 routes) | `OntologyFunctions` — extensions, components, attributes, links, categories, named individuals, mappings, export, publish, upload; checked against the core and the workspace's modules (`…/ontology/meta` returns them as `ontology_modules`) |
 | GET  | `…/replica/config`, `…/replica/ttl` | replica project URI / current TTL |
 | POST | `…/replica/import` | `process_excel_to_ttl` (multipart .xlsx) |
 | POST | `…/replica/generate` | in-app model → workbook → `process_excel_to_ttl` |

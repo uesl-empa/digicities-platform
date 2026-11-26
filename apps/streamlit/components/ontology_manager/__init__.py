@@ -196,7 +196,8 @@ def render_mode_configuration():
     st.markdown("""
     **Storage Structure:**
     - **Global (read-only):** `global/ontology/`
-      - Core ontology: `dici_onto_core.ttl`
+      - Core ontology: `dici_onto_core.ttl` (names no domain)
+      - Domain modules: `modules/<name>/dici_onto_<name>.ttl` (energy first; a workspace uses the ones its card names, else all)
       - Imports: `imports/`
 
     - **Workspace (editable):** `<workspace>/ontology/`

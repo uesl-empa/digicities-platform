@@ -31,7 +31,7 @@ Full per-package license texts are available in the wheels installed into your e
 
 | Path | Source | License |
 |---|---|---|
-| `services/graphdb/ontology/dici_onto_core.ttl`, `data/ontology/dici_onto_core.ttl` | [Digicities ontology](https://github.com/uesl-empa/digicities-ontology) (vendored) | CC BY 4.0 |
+| `services/graphdb/ontology/dici_onto_core.ttl`, `data/ontology/dici_onto_core.ttl`, and the modules beside them (`*/ontology/modules/*/dici_onto_*.ttl`) | [Digicities ontology](https://github.com/uesl-empa/digicities-ontology) (vendored) | CC BY 4.0 |
 | `services/graphdb/ontology/qudt_units.txt`, `data/ontology/imports/qudt_units.txt` | [QUDT](https://www.qudt.org/) (Topquadrant) | CC BY 4.0 |
 | `data/logo/eranet logo.png` | [ERA-Net programme](https://www.era-learn.eu/) | Trademark — used as funder attribution |
 | `data/logo/icon.png`, `logo with tag.png`, `navigation_logo.png` | Digicities project | Apache-2.0 (with project) |
