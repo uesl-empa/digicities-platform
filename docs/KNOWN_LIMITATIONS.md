@@ -77,14 +77,16 @@ Since: core ontology 0.5.0 or earlier.
 Status: planned (a persistent IRI service such as w3id.org, and a Zenodo DOI per release).
 Changing IRIs needs a migration plan.
 
-**No choice of ontology modules in the web app.**
+**A workspace's ontology modules are chosen only when it is created.**
 What: since core ontology 0.10.0 a workspace uses the core and the domain modules its card
-names (`ontology_modules`). The API takes the choice when a workspace is created; the React
-app has no picker, so a workspace it creates uses every vendored module.
-Impact: a workspace outside energy made in the app still loads the energy module. It does no
-harm (a module only adds terms), but the agent offers energy classes there too.
+names (`ontology_modules`). The web app's New workspace form and the API set them at
+creation; neither can change them afterwards.
+Impact: a workspace that later needs another module has its card edited by hand, then is
+provisioned again so its graph loads the module. Dropping a module whose classes the
+workspace already uses leaves those instances with a type no loaded ontology declares (the
+agent's meaning check reports them).
 Since: the next platform release (unreleased) and core ontology 0.10.0.
-Status: open. Set the key through the API or in the card by hand.
+Status: open. Edit `workspace_meta/metadata.json`, then provision.
 
 **Four general attributes carry energy default units.**
 What: in the core, `FlowRate` and `FlowCapacity` (on `Flow`) and `ProcessCapacity` (on

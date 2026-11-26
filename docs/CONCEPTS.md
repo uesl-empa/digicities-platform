@@ -67,8 +67,8 @@ triplestore that holds the same content as named graphs.
 - **Lives in:** the workspace folder (`ontology/`, `ingestion/`, `scenarios/`,
   `services/`, `workspace_meta/`, ...) and a triplestore dataset of the same id.
 - **Created by:** the workspace switcher in the web app (`POST /api/workspaces`). The API's
-  optional `ontology_modules` sets the domain modules it uses (see below); the web app
-  has no picker for them yet, so a workspace it creates uses every vendored module.
+  optional `ontology_modules` sets the domain modules it uses (see below); the web app's
+  New workspace form lists the vendored modules, all ticked to start, and sends the ticked ones.
 
 ### Ontology: core, domain modules and workspace extension
 

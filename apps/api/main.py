@@ -282,9 +282,10 @@ def health() -> dict[str, str]:
 def ontology_modules_available() -> dict[str, Any]:
     """The domain modules of the ontology this installation vendors, beside the
     core (which names no domain). A workspace names the ones it uses when it is
-    created (``ontology_modules``); a workspace that names none uses them all."""
+    created (``ontology_modules``); a workspace that names none uses them all.
+    Each comes with the label, description and version its own header states."""
     from backend import ontology_modules
-    return {"modules": ontology_modules.available()}
+    return {"modules": ontology_modules.describe()}
 
 
 def _sort_workspaces(out: list[WorkspaceSummary], sort: str) -> None:

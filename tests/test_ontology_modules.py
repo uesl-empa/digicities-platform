@@ -13,7 +13,7 @@ it. These tests hold the platform to the rules, on an invented ontology folder
   modules, but a core modification writes the core file alone: a module's terms
   never end up in the core;
 - a workspace created with modules records them; an unknown one stops creation;
-- the API lists the vendored modules.
+- the API lists the vendored modules, each as its own header describes it.
 """
 from __future__ import annotations
 
@@ -170,8 +170,20 @@ def test_a_new_workspace_records_its_modules_and_refuses_unknown_ones(tmp_path, 
     assert not (tmp_path / "wrong").exists()
 
 
+def test_a_module_is_described_by_its_own_header(onto):
+    # the invented module's header gives no label: it is shown by its name
+    assert ontology_modules.describe(onto) == [
+        {"name": "garden", "label": "garden", "description": "", "version": ""}]
+    f = onto / "modules" / "garden" / "dici_onto_garden.ttl"
+    f.write_text(GARDEN.replace("owl:imports", 'rdfs:label "Gardens"@en ; rdfs:comment "Hedges and beds."@en ;'
+                                ' owl:versionInfo "0.1.0" ; owl:imports'), encoding="utf-8")
+    assert ontology_modules.describe(onto) == [
+        {"name": "garden", "label": "Gardens", "description": "Hedges and beds.", "version": "0.1.0"}]
+
+
 def test_the_api_lists_the_vendored_modules():
     from fastapi.testclient import TestClient
     from apps.api.main import app
     body = TestClient(app).get("/api/ontology/modules").json()
-    assert "energy" in body["modules"]
+    energy = next(m for m in body["modules"] if m["name"] == "energy")
+    assert energy["label"] and energy["description"] and energy["version"]

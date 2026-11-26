@@ -45,7 +45,7 @@ All workspace-scoped paths start with `/api/workspaces/{id}`, shortened to `…`
 | GET  | `/health` | — |
 | GET  | `/api/workspaces` | `load_registry()` + `workspace_last_updated` (newest first) |
 | POST | `/api/workspaces` | `backend.workspace.create_workspace`; optional `ontology_modules` (the domain modules the workspace uses; left out = every vendored one, `[]` = the core alone; an unknown name is a 400) |
-| GET  | `/api/ontology/modules` | `backend.ontology_modules.available`: the domain modules vendored beside the core |
+| GET  | `/api/ontology/modules` | `backend.ontology_modules.describe`: the domain modules vendored beside the core, each with the label, description and version its header states |
 | GET  | `…` | `registry.by_id` |
 | GET  | `…/info` | workspace metadata + activity stamp for the sidebar; `ontology_modules` is the modules the workspace uses |
 | POST | `…/provision` | `ensure_workspace_repo` |

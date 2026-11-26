@@ -33,7 +33,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterable, Iterator, Optional, Sequence, Tuple
 
-from rdflib import Graph
+from rdflib import OWL, RDF, RDFS, Graph
 
 CORE_FILE = "dici_onto_core.ttl"
 MODULES_DIR = "modules"
@@ -63,6 +63,21 @@ def available(ontology_dir: Optional[Path] = None) -> list[str]:
     if not base.is_dir():
         return []
     return sorted(p.name for p in base.iterdir() if module_file(p.name, base.parent).is_file())
+
+
+def describe(ontology_dir: Optional[Path] = None) -> list[dict]:
+    """Each vendored module as its own ontology header states it: name, label,
+    description, version. A module whose header says nothing is shown by its name."""
+    out = []
+    for name in available(ontology_dir):
+        g = Graph().parse(module_file(name, ontology_dir), format="turtle")
+        head = next(iter(g.subjects(RDF.type, OWL.Ontology)), None)
+
+        def value(p):
+            return str(g.value(head, p) or "") if head is not None else ""
+        out.append({"name": name, "label": value(RDFS.label) or name,
+                    "description": value(RDFS.comment), "version": value(OWL.versionInfo)})
+    return out
 
 
 def check(names: Iterable[str], ontology_dir: Optional[Path] = None) -> list[str]:
