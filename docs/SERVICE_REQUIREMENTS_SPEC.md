@@ -786,9 +786,12 @@ The result is `is_valid` (no errors), the errors and warnings, and a data qualit
 - A missing `request_stream` on a Redis contract.
 - Duplicated or contradictory field names.
 
-**Where it blocks:** the Streamlit submission refuses a payload that failed
-validation. The REST `POST /submit` refuses only an empty payload (all component
-lists empty), unless `force` is set (see issue 10).
+**Where it blocks:** the Streamlit submission and the web app refuse a payload that
+failed validation. The REST `POST /submit` checks the payload it is given against the
+template again and refuses an invalid one, or an empty one (all component lists
+empty), with 422, unless `force` is set; a forced submission carries the errors in
+its response and in the saved run (`validation`). The check gives the same verdict
+on the payload as sent as on the raw payload Convert checks.
 
 **Source:** `validation.py` `validate_payload`, `ValidationResult`;
 `apps/api/submission.py` (`convert`, `_hollow_payload_reason`, `submit`);
@@ -885,8 +888,9 @@ FIXED; each open one needs a decision.
    only when its reference's class segment is the block's class.
 9. **Text that looked like a reference was removed.** FIXED: the clean step
    removes a string only when it equals the contract's reference at that position.
-10. **REST submission does not block on validation errors.** Streamlit refuses a
-    payload that failed validation; `POST /submit` refuses only an empty one.
+10. **REST submission does not block on validation errors.** FIXED: `POST /submit`
+    checks the payload again and refuses an invalid one unless `force` is set
+    (section 10.3).
 11. **Aggregates were found by name.** FIXED: the platform computes the references
     listed under `derived_attributes`, from the ontology's declaration of each
     aggregate class (`aggregatesAttribute`, `usesStatistic`, core 0.7.0), never
