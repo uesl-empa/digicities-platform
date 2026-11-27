@@ -77,6 +77,28 @@ Since: core ontology 0.5.0 or earlier.
 Status: planned (a persistent IRI service such as w3id.org, and a Zenodo DOI per release).
 Changing IRIs needs a migration plan.
 
+**A workspace's ontology modules are chosen only when it is created.**
+What: since core ontology 0.10.0 a workspace uses the core and the domain modules its card
+names (`ontology_modules`). The web app's New workspace form and the API set them at
+creation; neither can change them afterwards.
+Impact: a workspace that later needs another module has its card edited by hand, then is
+provisioned again so its graph loads the module. Dropping a module whose classes the
+workspace already uses leaves those instances with a type no loaded ontology declares (the
+agent's meaning check reports them).
+Since: the next platform release (unreleased) and core ontology 0.10.0.
+Status: open. Edit `workspace_meta/metadata.json`, then provision.
+
+**A workspace cannot give a core attribute a default unit of its own.**
+What: since core ontology 0.10.0 the core gives four general attributes no default unit
+(`FlowRate`, `FlowCapacity`, `ProcessCapacity`, `StorageCapacity`); the energy module gives
+them kW and kWh. A workspace on the core alone, or with another module, reads them with no
+default, and its extension cannot set one: the Ontology Manager sets a default unit only on
+a class of the extension.
+Impact: the Replica Builder stamps no unit on such a value given without one, so the data
+must state the unit.
+Since: the next platform release (unreleased) and core ontology 0.10.0.
+Status: open. State the unit in the data.
+
 ## Scenarios and assumptions
 
 **Sub-scenarios can only change attribute values.**

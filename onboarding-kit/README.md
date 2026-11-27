@@ -34,8 +34,8 @@ tools.
 
 ## What the agent will do
 
-Turn your model + data into a Digicities workspace: inspect the core ontology and
-reuse what fits; propose and author the missing components/attributes/links;
+Turn your model + data into a Digicities workspace: inspect the core ontology (and
+the domain modules the workspace uses, such as energy) and reuse what fits; propose and author the missing components/attributes/links;
 build the digital replica; write the service template; assemble scenarios; then
 register the service and submit a scenario to it. It uses the platform's own
 modules for each step (Ontology Manager, Replica Builder, Service Requirements

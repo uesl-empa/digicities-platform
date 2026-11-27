@@ -1163,17 +1163,19 @@ def render_propose_upstream_form(api_client):
 
     st.info(
         f"**Extension:** `{extension_filename}`  \n"
-        f"**Promotion target:** the concepts below get merged into "
-        f"`core/dici_onto_core.ttl` in the ontology repo  \n"
+        f"**Promotion target:** the ontology repo's core (`core/`), or the module of "
+        f"the concept's domain (`modules/<name>/`) when only that domain needs it  \n"
         f"**Size:** {format_file_size(export_info.get('file_size', 0))}, "
         f"{export_info.get('line_count', '?')} lines"
     )
 
     st.markdown("##### Step 1 — Download the extension TTL")
     st.markdown(
-        "Reviewers will copy the relevant class and property declarations from your TTL into "
-        "`core/dici_onto_core.ttl`. The IRI doesn't change (you've been using `dici_onto:` all "
-        "along), so your workspace's existing data and queries keep working after promotion."
+        "Reviewers add the classes and properties you promote to the build inputs of the core "
+        "(`core/scaffold_instructions.json`, `core/bare_core.ttl`) or of a domain module "
+        "(`modules/<name>/`), and rebuild; the built TTL files are never edited by hand. The IRI "
+        "doesn't change (you've been using `dici_onto:` all along), so your workspace's existing "
+        "data and queries keep working after promotion."
     )
     st.download_button(
         label=f"⬇️ Download {target_filename}",
@@ -1185,11 +1187,12 @@ def render_propose_upstream_form(api_client):
 
     st.markdown("##### Step 2 — Open a promote-to-core PR")
     ontology_repo = os.environ.get("DIGICITIES_ONTOLOGY_REPO", "").strip() or "uesl-empa/digicities-ontology"
-    edit_core_url = f"https://github.com/{ontology_repo}/edit/main/core/dici_onto_core.ttl"
+    edit_core_url = f"https://github.com/{ontology_repo}/edit/main/core/scaffold_instructions.json"
     st.markdown(
-        f"Open [**`core/dici_onto_core.ttl` in the GitHub web editor**]({edit_core_url}). "
-        f"Paste your new class and property declarations into the appropriate section, then "
-        f"commit to a new branch and open a PR. In the PR description, link this workspace and "
+        f"Open [**`core/scaffold_instructions.json` in the GitHub web editor**]({edit_core_url}) "
+        f"(or the module's `<name>_instructions.json` under `modules/`). Add an Ontology Manager "
+        f"operation per new class, then commit to a new branch and open a PR; the build "
+        f"(`tools/build_core.py`) writes the TTL. In the PR description, link this workspace and "
         f"any other workpackages that have adopted the concept — promotion requires ≥2 "
         f"workpackages in active use.\n\n"
         f"If the link 404s (private repo, or you're not signed in), use the manual flow below."
@@ -1200,9 +1203,9 @@ def render_propose_upstream_form(api_client):
             f"""1. Clone the ontology repo: `git clone https://github.com/{ontology_repo}.git`
 2. Create a branch: `git checkout -b promote-{base_name}`
 3. Open the downloaded `{target_filename}`. Pick the class and property declarations you want to promote.
-4. Append them to the appropriate section of `core/dici_onto_core.ttl`.
-5. (Optional) Validate your local extension against the current core: `python tools/validate_extension.py /path/to/your/workspace/ontology/extensions/{target_filename}`
-6. `pytest` to confirm core still parses cleanly.
+4. Add them to the build inputs: a component class as an Ontology Manager operation in `core/scaffold_instructions.json` (or `modules/<name>/<name>_instructions.json`), anything else in `core/bare_core.ttl` (or `modules/<name>/bare_<name>.ttl`). Then `python tools/build_core.py`.
+5. (Optional) Validate your local extension against the current core and modules: `python tools/validate_extension.py /path/to/your/workspace/ontology/extensions/{target_filename}`
+6. `pytest` to confirm the core and the modules rebuild and parse cleanly.
 7. Commit, push, and open a PR. In the body, link the originating workspaces and note how long the concept has been in use.
 """
         )

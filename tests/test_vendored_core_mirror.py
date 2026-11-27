@@ -31,3 +31,21 @@ def test_the_version_pin_names_the_vendored_release():
     ttl = (SERVICES / "dici_onto_core.ttl").read_text(encoding="utf-8")
     version = re.search(r'owl:versionInfo\s+"([^"]+)"', ttl).group(1)
     assert (SERVICES / "VERSION").read_text(encoding="utf-8").strip() == f"v{version}"
+
+
+def test_the_domain_modules_are_mirrored_too():
+    """Since ontology 0.10.0 the core names no domain and each domain is a module
+    beside it; provisioning loads the workspace's modules from the services copy,
+    the agent and the Ontology Manager read them from the data copy."""
+    def modules(base):
+        return {p.relative_to(base).as_posix(): p.read_bytes()
+                for p in sorted((base / "modules").glob("*/dici_onto_*.ttl"))}
+    assert modules(SERVICES), "no domain module vendored"
+    assert modules(SERVICES) == modules(DATA)
+
+
+def test_every_module_is_at_the_cores_version():
+    version = (SERVICES / "VERSION").read_text(encoding="utf-8").strip().lstrip("v")
+    for module in sorted((SERVICES / "modules").glob("*/dici_onto_*.ttl")):
+        found = re.search(r'owl:versionInfo\s+"([^"]+)"', module.read_text(encoding="utf-8"))
+        assert found and found.group(1) == version, module.name

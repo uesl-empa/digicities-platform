@@ -303,16 +303,16 @@ def test_instructions_can_target_the_core(tmp_path, monkeypatch):
     ws.mkdir()
     storage = WorkspaceStorage.local(str(ws))
     report = apply_extension_instructions(_instructions([
-        {"op": "add_component", "name": "SmartGasMeter", "parent": "GasMeter"},
-        {"op": "annotate", "name": "Turbine", "annotations": {"label": "Turbine (rotary)"}},
+        {"op": "add_component", "name": "SmartWaterMeter", "parent": "Meter"},
+        {"op": "annotate", "name": "Junction", "annotations": {"label": "Junction (node)"}},
     ], extension=OntologyFunctions.CORE_TARGET), storage=storage, workspace_id="ws")
     assert report["ok"], report["results"]
     core = Graph().parse(onto / "dici_onto_core.ttl", format="turtle")
-    assert (DICI.SmartGasMeter, RDFS.subClassOf, DICI.GasMeter) in core
-    assert own_category(core, DICI.SmartGasMeter) == DICI.SmartGasMeterAttribute
+    assert (DICI.SmartWaterMeter, RDFS.subClassOf, DICI.Meter) in core
+    assert own_category(core, DICI.SmartWaterMeter) == DICI.SmartWaterMeterAttribute
     # The core's labels carry no language tag; the replacement keeps none.
-    assert list(core.objects(DICI.Turbine, RDFS.label)) == [Literal("Turbine (rotary)")]
-    assert check_pattern(core, [DICI.GasMeter, DICI.SmartGasMeter]) == []
+    assert list(core.objects(DICI.Junction, RDFS.label)) == [Literal("Junction (node)")]
+    assert check_pattern(core, [DICI.Meter, DICI.SmartWaterMeter]) == []
 
 
 def test_core_build_ops_alias_definitions_and_units(tmp_path, monkeypatch):
@@ -324,15 +324,15 @@ def test_core_build_ops_alias_definitions_and_units(tmp_path, monkeypatch):
     ws = tmp_path / "ws"
     ws.mkdir()
     ops = [
-        {"op": "add_component", "name": "SmartGasMeter", "parent": "GasMeter",
-         "annotations": {"label": "Smart gas meter", "label_lang": None,
-                         "dici_definition": "A gas meter that reports by itself.",
+        {"op": "add_component", "name": "SmartWaterMeter", "parent": "Meter",
+         "annotations": {"label": "Smart water meter", "label_lang": None,
+                         "dici_definition": "A water meter that reports by itself.",
                          "default_unit": "M3"}},
-        {"op": "add_deprecated_alias", "name": "SmartGasMeterCategory",
-         "replaced_by": "SmartGasMeterAttribute",
-         "annotations": {"label": "Smart Gas Meter Category", "comment": "Old name."}},
+        {"op": "add_deprecated_alias", "name": "SmartWaterMeterCategory",
+         "replaced_by": "SmartWaterMeterAttribute",
+         "annotations": {"label": "Smart Water Meter Category", "comment": "Old name."}},
         {"op": "add_deprecated_alias", "name": "hasSmartMeterAttribute",
-         "replaced_by": "hasSmartGasMeterAttribute",
+         "replaced_by": "hasSmartWaterMeterAttribute",
          "annotations": {"label": "has smart meter attribute", "comment": "Old name."}},
     ]
     for _ in range(2):                                     # a rerun changes nothing
@@ -342,19 +342,19 @@ def test_core_build_ops_alias_definitions_and_units(tmp_path, monkeypatch):
         assert all(r["status"] in ("applied", "skipped") for r in report["results"]), \
             report["results"]
     core = Graph().parse(onto / "dici_onto_core.ttl", format="turtle")
-    assert list(core.objects(DICI.SmartGasMeter, RDFS.label)) == [Literal("Smart gas meter")]
-    assert list(core.objects(DICI.SmartGasMeter, DICI.definition)) == [
-        Literal("A gas meter that reports by itself.", lang="en")]
-    assert list(core.objects(DICI.SmartGasMeter, DICI.hasDefaultUnit)) == [
+    assert list(core.objects(DICI.SmartWaterMeter, RDFS.label)) == [Literal("Smart water meter")]
+    assert list(core.objects(DICI.SmartWaterMeter, DICI.definition)) == [
+        Literal("A water meter that reports by itself.", lang="en")]
+    assert list(core.objects(DICI.SmartWaterMeter, DICI.hasDefaultUnit)) == [
         URIRef("http://qudt.org/vocab/unit/M3")]
-    assert (DICI.SmartGasMeterCategory, OWL.equivalentClass, DICI.SmartGasMeterAttribute) in core
-    assert (DICI.SmartGasMeterCategory, OWL.deprecated, Literal(True)) in core
+    assert (DICI.SmartWaterMeterCategory, OWL.equivalentClass, DICI.SmartWaterMeterAttribute) in core
+    assert (DICI.SmartWaterMeterCategory, OWL.deprecated, Literal(True)) in core
     assert (DICI.hasSmartMeterAttribute, OWL.equivalentProperty,
-            DICI.hasSmartGasMeterAttribute) in core
+            DICI.hasSmartWaterMeterAttribute) in core
     # Data still using the old predicate stays under hasAttribute.
     assert (DICI.hasSmartMeterAttribute, RDFS.subPropertyOf,
-            DICI.hasSmartGasMeterAttribute) in core
-    assert check_pattern(core, [DICI.SmartGasMeter]) == []
+            DICI.hasSmartWaterMeterAttribute) in core
+    assert check_pattern(core, [DICI.SmartWaterMeter]) == []
 
 
 # -- the replica converter ------------------------------------------------------

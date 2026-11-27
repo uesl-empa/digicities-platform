@@ -83,7 +83,7 @@ Each workspace has its own triplestore dataset, partitioned into named graphs
 
 | Named graph | Holds | Written by |
 |---|---|---|
-| `<http://ontology_dici_onto>` | core ontology + workspace extensions | provisioning, from `ontology/extensions/*.ttl` |
+| `<http://ontology_dici_onto>` | core ontology + the workspace's domain modules + workspace extensions | provisioning, from the vendored core and modules (`ontology_modules` on the workspace card; no key = all) and `ontology/extensions/*.ttl` |
 | `<http://classes_and_attributes>` | component instances and their attributes | provisioning, from `ingestion/output/*.ttl` |
 | `<http://system_description>` | component-to-component links | the Replica Builder |
 | `<http://scenarios>` | scenarios | provisioning, from `scenarios/*.ttl` |

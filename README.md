@@ -75,11 +75,15 @@ To start your own workspace from scratch, use the [`digicities-usecase-template`
 
 ## Ontology
 
-The schema (`dici_onto_core.ttl` plus QUDT units) lives in [`digicities-ontology`](https://github.com/uesl-empa/digicities-ontology) (CC BY 4.0). A copy is vendored here at [`services/graphdb/ontology/`](services/graphdb/ontology/), so `docker compose up` works offline.
+The schema lives in [`digicities-ontology`](https://github.com/uesl-empa/digicities-ontology) (CC BY 4.0): a core that names no domain (`dici_onto_core.ttl`), domain modules beside it (`modules/<name>/dici_onto_<name>.ttl`, energy first), plus QUDT units. A copy is vendored here at [`services/graphdb/ontology/`](services/graphdb/ontology/) and [`data/ontology/`](data/ontology/), so `docker compose up` works offline.
+
+A workspace uses the core and the domain modules its card names: `"ontology_modules": ["energy"]` in `workspace_meta/metadata.json`, `[]` for the core alone. A card without the key uses every vendored module, so every workspace made before the split keeps its ontology. Provisioning loads exactly those into the workspace's graph, the Ontology Manager checks extensions against them, and the onboarding agent maps against them. `POST /api/workspaces` takes `ontology_modules`; `GET /api/ontology/modules` lists the vendored ones. `backend/ontology_modules.py` is the one place that knows the layout.
+
+To vendor a new ontology release: run `python tools/build_core.py` in the ontology repo; copy `core/dici_onto_core.ttl` and `modules/*/dici_onto_*.ttl` into both `services/graphdb/ontology/` and `data/ontology/` (same paths); copy `docs/term-index.{json,md}` into `data/ontology/`; set `services/graphdb/ontology/VERSION`. `tests/test_vendored_core_mirror.py` checks that both copies match, modules included, and that every module is at the core's version.
 
 To add new classes or properties for your project, use the **Ontology Manager** in the Streamlit UI. It writes TTLs into your workspace's `ontology/extensions/`. Extensions use the same `dici_onto:` namespace as core, so queries find core and extension terms uniformly.
 
-When a concept has been adopted across multiple workpackages and proven stable, propose it for **promotion into core** by opening a PR against the ontology repo. The core file is built, not edited: a new component class goes into `core/scaffold_instructions.json`, anything else into `core/bare_core.ttl`, and `tools/build_core.py` rebuilds `core/dici_onto_core.ttl`. Full process, criteria, and service-compatibility contract: [`digicities-ontology/docs/CORE_EVOLUTION.md`](https://github.com/uesl-empa/digicities-ontology/blob/main/docs/CORE_EVOLUTION.md).
+When a concept has been adopted across multiple workpackages and proven stable, propose it for **promotion** by opening a PR against the ontology repo: into the core when every domain needs it, into its domain's module when only that domain does. The TTL files are built, not edited: a new component class goes into `core/scaffold_instructions.json` (or `modules/<name>/<name>_instructions.json`), anything else into `core/bare_core.ttl` (or `modules/<name>/bare_<name>.ttl`), and `tools/build_core.py` rebuilds the core and the modules. Full process, criteria, and service-compatibility contract: [`digicities-ontology/docs/CORE_EVOLUTION.md`](https://github.com/uesl-empa/digicities-ontology/blob/main/docs/CORE_EVOLUTION.md).
 
 ## How to cite
 

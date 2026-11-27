@@ -49,7 +49,7 @@ This tour maps each UI module to the notebook that shows the equivalent backend 
 
 ### 2. Ontology Manager — *no notebook counterpart, this is schema-editing UI*
 
-**What it is.** CRUD over the core ontology plus any local **extensions**. Classes, attributes, object properties, mapping rules.
+**What it is.** CRUD over the core ontology (and the domain modules the workspace uses, such as energy) plus any local **extensions**. Classes, attributes, object properties, mapping rules.
 
 **Try it (local-fs mode).**
 
@@ -63,7 +63,7 @@ This tour maps each UI module to the notebook that shows the equivalent backend 
 2. You'll see new classes appear: `AlpineDistrictHeating`, `RooftopPhotovoltaicSystem`, `SeasonalHeatDemandNote`, plus two physical attributes (`PanelTilt`, `PanelAzimuth`) and an object property `servesDistrict`.
 3. All of these layer on top of `dici_onto_core` — the extension is the pattern you'll follow for your own project vocabulary.
 
-For the tutorial treat the core ontology as read-only — poking at definitions is fine, but don't rename `dici_onto:EnergyConsumer`. Edits to the *extension* are safe.
+For the tutorial treat the core ontology and its modules as read-only — poking at definitions is fine, but don't rename `dici_onto:EnergyConsumer` (an energy-module class). Edits to the *extension* are safe.
 
 ### 3. Replica Builder — *maps to `02_replica_builder.ipynb`*
 

@@ -79,7 +79,8 @@ The adapter currently accepts `GrossFloorArea`, `GroundFloorArea`, `floor_area`,
 for the same idea. That flexibility was useful for a quick integration, but long term it
 is drift. Decide the canonical ontology term for each concept and use it everywhere.
 Promote attributes that recur across two or more workpackages from extensions into the
-core ontology (the extension model already calls for this).
+core ontology, or into their domain's module when only one domain uses them (the extension
+model already calls for this).
 
 Why it matters: a shared vocabulary only pays off if everyone uses the same words.
 

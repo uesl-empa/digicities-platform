@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pandas as pd
 import rdflib
+
+from backend import ontology_modules
 import pytest
 
 from backend.graphdb.graphs import (
@@ -60,7 +62,9 @@ T1, PARK = rdflib.URIRef(f"{P}/WindTurbine/T1"), rdflib.URIRef(f"{P}/WindPark/Al
 
 
 def _raw():
-    schema = rdflib.Graph().parse(source=str(CORE), format="turtle")
+    schema = rdflib.Graph()                 # the core and its modules (a turbine is energy)
+    for part in ontology_modules.files(CORE.parent):
+        schema.parse(source=str(part), format="turtle")
     schema.parse(data=EXTENSION, format="turtle")
     return schema, rdflib.Graph().parse(data=REPLICA, format="turtle"), rdflib.Graph()
 

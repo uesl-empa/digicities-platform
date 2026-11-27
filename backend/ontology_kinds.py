@@ -9,8 +9,8 @@ how it is spelt. Every question here is answered with ``rdfs:subClassOf*`` /
 ``rdfs:subPropertyOf*`` over the graph you pass in.
 
 The graph you pass usually holds instance data only. ``with_core(g)`` returns a
-read-only view of ``g`` plus the vendored core ontology, so the hierarchy is
-there; pass a graph that also holds the workspace extension when extension
+read-only view of ``g`` plus the vendored core ontology and its modules, so
+the hierarchy is there; pass a graph that also holds the workspace extension when extension
 classes matter.
 
 ``AttributeKind`` is the closed set of value shapes the editors and emitters
@@ -23,7 +23,6 @@ from __future__ import annotations
 import os
 import re
 from enum import Enum
-from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Iterable, Optional, Set
 
@@ -93,12 +92,14 @@ def _ontology_dir() -> Path:
     return Path(__file__).resolve().parents[1] / "data" / "ontology"
 
 
-@lru_cache(maxsize=1)
 def core_graph() -> Graph:
-    """The vendored core ontology (parsed once per process)."""
-    g = Graph()
-    g.parse(_ontology_dir() / "dici_onto_core.ttl", format="turtle")
-    return g
+    """The vendored core ontology and the modules in force (parsed once per set).
+
+    The modules are those a session set (``ontology_modules.use_modules``), else
+    every vendored one: a module only adds terms, so a superset never changes
+    what a term of the core is."""
+    from backend import ontology_modules
+    return ontology_modules.graph(_ontology_dir())
 
 
 def with_core(g: Graph) -> Graph:

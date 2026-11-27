@@ -199,19 +199,45 @@ class OntologyBase:
 
     # =================== Core File Operations ===================
 
-    def load_core_ontology(self) -> rdflib.Graph:
-        """Load the core ontology TTL from the vendored platform copy."""
+    @staticmethod
+    def _parse_cached(path: str) -> rdflib.Graph:
+        """A copy of the vendored TTL at ``path``, parsed once per version of the file."""
+        key = (os.path.abspath(path), os.path.getmtime(path))
+        if key not in _CORE_CACHE:
+            g = rdflib.Graph()
+            g.parse(Path(path).as_uri(), format="ttl")
+            for old in [k for k in _CORE_CACHE if k[0] == key[0]]:
+                del _CORE_CACHE[old]
+            _CORE_CACHE[key] = g
+            print(f"✅ Ontology loaded from vendored copy: {path}")
+        return _copy(_CORE_CACHE[key])
+
+    def load_core_file(self) -> rdflib.Graph:
+        """The core ontology file alone: what a core modification writes."""
         local_core = getattr(self, "CORE_ONTOLOGY_FILE", None)
         if not local_core or not os.path.exists(local_core):
             local_core = os.path.join(self._resolve_global_ontology_dir(), "dici_onto_core.ttl")
-        key = (os.path.abspath(local_core), os.path.getmtime(local_core))
-        if key not in _CORE_CACHE:
-            g = rdflib.Graph()
-            g.parse(Path(local_core).as_uri(), format="ttl")
-            _CORE_CACHE.clear()
-            _CORE_CACHE[key] = g
-            print(f"✅ Core ontology loaded from vendored copy: {local_core}")
-        return _copy(_CORE_CACHE[key])
+        return self._parse_cached(local_core)
+
+    def ontology_modules(self) -> List[str]:
+        """The domain modules this workspace uses (its card's ``ontology_modules``,
+        else every vendored one)."""
+        from backend import ontology_modules
+        global_dir = Path(self._resolve_global_ontology_dir())
+        names = ontology_modules.workspace_modules(getattr(self, "storage", None))
+        return ontology_modules.check(names, global_dir) if names is not None \
+            else ontology_modules.available(global_dir)
+
+    def load_core_ontology(self) -> rdflib.Graph:
+        """The core ontology and the domain modules this workspace uses: what an
+        extension builds on and is checked against. A core modification writes
+        ``load_core_file()``, never this."""
+        from backend import ontology_modules
+        g = self.load_core_file()
+        global_dir = Path(self._resolve_global_ontology_dir())
+        for name in self.ontology_modules():
+            g += self._parse_cached(str(ontology_modules.module_file(name, global_dir)))
+        return g
 
     def list_extension_files(self) -> List[str]:
         """List all .ttl files in the workspace extensions folder, plus the
@@ -328,7 +354,7 @@ class OntologyBase:
         if extension_filename == self.CORE_TARGET:
             if self.core_readonly:
                 raise PermissionError("Cannot modify core ontology in NextCloud mode (read-only)")
-            return self.load_core_ontology()
+            return self.load_core_file()
         return self.load_extension(extension_filename)
 
     def _schema_view(self, extension_filename: str, write: rdflib.Graph) -> rdflib.Graph:
@@ -381,7 +407,7 @@ class OntologyBase:
     def update_temp_and_export_core_mod(self) -> Dict[str, str]:
         """Update temp/export files for core ontology modifications (view/edit)."""
         try:
-            core = self.load_core_ontology()
+            core = self.load_core_file()
             core.bind("dici_onto", dici_onto)
             temp_filename = "dici_onto_core_mod_temp.ttl"
             export_filename = "dici_onto_core_mod_export.ttl"

@@ -120,12 +120,14 @@ ATTRIBUTE_TYPES = list(OM_TYPE_KIND)
 
 @router.get("/meta")
 def meta(ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
-    """Form vocabulary: attribute types, QUDT unit codes, temporal precisions."""
+    """Form vocabulary: attribute types, QUDT unit codes, temporal precisions, and the
+    domain modules of the ontology this workspace builds on."""
     of = _funcs(ctx)
     return {
         "attribute_types": ATTRIBUTE_TYPES,
         "qudt_units": of.get_qudt_units(),
         "temporal_precisions": of.get_temporal_precisions(),
+        "ontology_modules": of.ontology_modules(),
     }
 
 

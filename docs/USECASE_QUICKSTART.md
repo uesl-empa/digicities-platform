@@ -253,7 +253,7 @@ Your usecase is now a tracked git repo. Anyone who clones it into their own `use
 | **Replica Builder** (Excel → TTL) | UI uploads land in workspace's `ingestion/input/<name>.xlsx`. Converted TTL written to `ingestion/output/<name>.ttl`. | Mirror happens automatically on successful conversion |
 | **Scenario Builder** (upload to workspace) | Active workspace's `scenarios/<filename>.ttl` | Legacy NextCloud `graph/scenarios/` retained as fallback |
 | **Data Products** (folder listing + TTL parsing + resource reads) | Active workspace's `private_data_products/<product>/` (TTL manifest + resources/) | All three layers wired via storage. Works for local and NextCloud workspaces. |
-| **Per-workspace triplestore datasets** | One dataset per workspace, lazily provisioned on first open | Loads core ontology, extensions, instance data, scenarios |
+| **Per-workspace triplestore datasets** | One dataset per workspace, lazily provisioned on first open | Loads core ontology, the workspace's domain modules, extensions, instance data, scenarios |
 | **Standalone service runners** (`usecases/*/services/run_service.py`) | Pure rdflib + vendored core ontology | Workspace-aware via filesystem. Ignore Streamlit/triplestore. |
 
 ## ✅ Triplestore layout per workspace
@@ -262,7 +262,7 @@ When `open_workspace` is called for the first time, the platform creates a tripl
 
 | Named graph | Source |
 |---|---|
-| `<http://ontology_dici_onto>` | platform's vendored `services/graphdb/ontology/dici_onto_core.ttl` plus workspace's `ontology/extensions/*.ttl` |
+| `<http://ontology_dici_onto>` | platform's vendored `services/graphdb/ontology/dici_onto_core.ttl`, the domain modules beside it that the workspace's card names (`ontology_modules`; no key = all), plus workspace's `ontology/extensions/*.ttl` |
 | `<http://classes_and_attributes>` | workspace's `ingestion/output/*.ttl` |
 | `<http://scenarios>` | workspace's `scenarios/*.ttl` |
 | `<http://services>` | workspace's `services/*.ttl` (service requirements and configuration profiles) |
@@ -328,7 +328,7 @@ What works identically for both backends: Ontology Manager, Query Manager, Repli
 4. Open the workspace → ✓ a dedicated triplestore dataset (named after the workspace id) is created and populated with the workspace's TTLs
 5. Run SPARQL queries via the Query Manager → ✓ queries hit the workspace's triplestore dataset, return only that workspace's data
 6. Save a scenario from the Scenario Builder → ✓ lands in the workspace's `scenarios/` dir
-7. Click *Propose Upstream* on a workspace extension → ✓ opens the GitHub web editor on `digicities-ontology/core/dici_onto_core.ttl` for the promote-to-core PR (see [`CORE_EVOLUTION.md`](https://github.com/uesl-empa/digicities-ontology/blob/main/docs/CORE_EVOLUTION.md) for when to actually use it)
+7. Click *Propose Upstream* on a workspace extension → ✓ opens the GitHub web editor on `digicities-ontology/core/scaffold_instructions.json` (the core's build input; a module's is `modules/<name>/<name>_instructions.json`) for the promote-to-core PR (see [`CORE_EVOLUTION.md`](https://github.com/uesl-empa/digicities-ontology/blob/main/docs/CORE_EVOLUTION.md) for when to actually use it)
 8. Run a service from the workspace's command line → ✓ scenario-aware CSV outputs
 
 ---

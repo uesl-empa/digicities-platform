@@ -8,7 +8,7 @@ How the platform turns the asserted RDF in a workspace into the *queryable* RDF 
 
 When a workspace is opened, the platform's `ensure_workspace_repo` (in `backend/workspace/graphdb_provisioning.py`) does this:
 
-1. Reads the core ontology + the workspace's `ontology/extensions/*.ttl` (the schema), `ingestion/output/*.ttl` (the instances), `scenarios/*.ttl` and `services/*.ttl` into in-memory rdflib graphs.
+1. Reads the core ontology + the domain modules the workspace uses (`ontology_modules` on its card; no key = every vendored module) + the workspace's `ontology/extensions/*.ttl` (the schema), `ingestion/output/*.ttl` (the instances), `scenarios/*.ttl` and `services/*.ttl` into in-memory rdflib graphs.
 2. Runs an **RDFS-Plus closure** via `owlrl` (see `backend/workspace/inference.py`): once over the schema, once over schema + instances, and once over schema + services.
 3. Writes what was **asserted** to each section's own named graph: the schema to `<http://ontology_dici_onto>`, the instances to `<http://classes_and_attributes>`, the services to `<http://services>`, the scenarios as authored to `<http://scenarios>`. The default graph is kept empty.
 4. Writes what the closure **added** to a companion graph next to each closed section: `<http://inferred/ontology_dici_onto>`, `<http://inferred/classes_and_attributes>` and `<http://inferred/services>`. So the graph a user built holds exactly what they asserted (a turbine `locatedIn` its park, once), and the derived triples (`locationContains`, `linksComponent`, `a Component`, ...) sit next to it, labelled as derived.

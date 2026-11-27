@@ -703,7 +703,7 @@ def check_extension_instructions(
                                       workspace_id=workspace_id or instructions.get("workspace"),
                                       ontology_dir=ontology_dir)
     if ext == funcs.CORE_TARGET:
-        chk = _Checker(rdflib.Graph(), funcs.load_core_ontology())
+        chk = _Checker(rdflib.Graph(), funcs.load_core_file())
     else:
         ext_graph = (funcs.load_extension(ext)
                      if ext and funcs.storage.exists(f"{funcs.EXTENSION_PATH}/{ext}")

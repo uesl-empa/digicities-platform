@@ -55,7 +55,7 @@ INSTANCE_GLOBS = (
 
 # Concrete dici_onto classes that are subclasses of Component, picked by a
 # keyword in the workspace id so the mock reads as thematically plausible.
-# Every value here is a real class in services/graphdb/ontology/dici_onto_core.ttl.
+# Every value here is a real class of services/graphdb/ontology/: the core or a module.
 THEME_BY_KEYWORD = {
     "solar": ("EnergyGenerator", "PV Array"),
     "wind": ("EnergyGenerator", "Wind Turbine"),
