@@ -102,6 +102,13 @@ def validate_payload(payload: Any, template: Any) -> ValidationResult:
                         result.warnings.append(
                             f"{path or 'scenario'}: no {target} in this scenario (the "
                             "registration lists the class as optional)")
+                    elif str(t[LINK_KEY]) in exempt:
+                        # One link listed, not the class: a record linked to
+                        # nothing through it (a flow from a technology no hub
+                        # builds) is a fact about the data, not a value missing.
+                        result.warnings.append(
+                            f"{path or 'scenario'}: linked to no {target} (the "
+                            f"registration lists '{t[LINK_KEY]}' as optional)")
                     else:
                         result.errors.append(
                             f"{path or 'scenario'}: no components found for link '{t[LINK_KEY]}'"
