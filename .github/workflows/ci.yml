@@ -24,9 +24,13 @@ jobs:
       - name: Install platform + API deps
         run: |
           pip install -r requirements.txt -r apps/api/requirements.txt
-          pip install pytest pytest-cov httpx
+          pip install -r tests/requirements.txt
       # Coverage ratchet: the floor records where backend/ coverage stands
       # (measured total minus 2 points of headroom), so it can only go up.
       # Raise it when new tests land; never chase it with filler tests.
+      # tests/e2e (the user's path with the real onboarding agent) needs the
+      # agent repository, which is private: here those tests SKIP. They run,
+      # and must pass, in the GitLab pipeline's test stage, on the image that
+      # is deployed (.gitlab-ci.yml).
       - name: Run test suite
         run: pytest -v --cov=backend --cov-fail-under=51

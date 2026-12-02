@@ -89,6 +89,35 @@ With `DIGICITIES_API_URL` set, the last test drives the REST stack end to
 end: the throwaway workspace must be autodiscovered from NextCloud and its
 files listing served through `get_ctx → mirror.pull → ws_root`.
 
+## Check the user's path
+
+Two checks walk what a user does: open a workspace, ask the agent, convert a
+scenario, submit it.
+
+**In the test suite** (`tests/e2e`): the API, the real onboarding agent and
+real workspace files, with stand-ins for the triplestore, the model service and
+the language model. Needs the agent repository next to this one (or `AGENT_DIR`):
+
+```bash
+pip install -r tests/requirements.txt
+pytest tests/e2e
+```
+
+The GitLab pipeline runs the whole suite inside the image it is about to
+deploy, with the agent baked in, and deploys only when it passes.
+
+**Against a running installation** (before a demo, after any change to live
+workspaces):
+
+```bash
+python scripts/smoke_check.py http://localhost             # every workspace
+python scripts/smoke_check.py http://localhost --no-submit # send nothing to services
+```
+
+With login on, set `SMOKE_EMAIL` and `SMOKE_PASSWORD`. It uses only the API the
+website uses, deletes the one chat it opens per workspace, and does not save
+the results of its submits. Exit code 0 means no workspace failed.
+
 ## Private multi-user deployment (password-protected site)
 
 The platform has built-in accounts (email + password, bcrypt-hashed, JWT

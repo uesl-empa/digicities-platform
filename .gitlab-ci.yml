@@ -13,6 +13,13 @@
 # The dind-capable runners are tag-scoped: without `tags: [dind]` the job
 # stays pending forever ("no runners match").
 #
+# Test: the test stage runs the platform's test suite INSIDE the image the
+# build stage just pushed, so platform and baked agent are tested together,
+# exactly as they will run. tests/e2e walks the user's path (open a workspace,
+# ask the agent, onboard a folder, convert, submit) with the real agent;
+# REQUIRE_AGENT=1 makes a missing agent a failure, not a skip. Deploy only
+# runs when this stage passes.
+#
 # CD: the deploy stage rolls the live cluster to the image this pipeline just
 # built. It needs a project CI/CD variable KUBE_CONFIG (type: File) holding
 # the scoped gitlab-deployer kubeconfig (Settings > CI/CD > Variables). Runs
@@ -29,7 +36,7 @@
 # The baked agent commit is in the image as ENV AGENT_COMMIT (reported by
 # the api's /health) and LABEL org.digicities.agent-commit.
 
-stages: [build, deploy]
+stages: [build, test, deploy]
 
 variables:
   AGENT_PROJECT: digicities/digicities-onboarding-agent   # adjust to your GitLab group
@@ -62,6 +69,25 @@ build-platform-image:
         docker tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" "$CI_REGISTRY_IMAGE:latest"
         docker push "$CI_REGISTRY_IMAGE:latest"
       fi
+
+test-image:
+  stage: test
+  image: docker:cli
+  services:
+    - docker:dind
+  tags:
+    - dind
+  rules:
+    - if: $CI_COMMIT_BRANCH
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+  script:
+    - docker pull "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA-p$CI_PIPELINE_IID"
+    - >
+      docker run --rm --entrypoint sh
+      -e REQUIRE_AGENT=1 -e AGENT_DIR=/app/data/modules
+      "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA-p$CI_PIPELINE_IID"
+      -c "pip install --no-cache-dir -q -r tests/requirements.txt && python -m pytest -q -p no:cacheprovider"
 
 deploy-api:
   stage: deploy

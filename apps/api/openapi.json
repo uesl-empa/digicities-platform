@@ -1969,7 +1969,7 @@
     },
     "/api/ontology/modules": {
       "get": {
-        "description": "The domain modules of the ontology this installation vendors, beside the\ncore (which names no domain). A workspace names the ones it uses when it is\ncreated (``ontology_modules``); a workspace that names none uses them all.",
+        "description": "The domain modules of the ontology this installation vendors, beside the\ncore (which names no domain). A workspace names the ones it uses when it is\ncreated (``ontology_modules``); a workspace that names none uses them all.\nEach comes with the label, description and version its own header states.",
         "operationId": "ontology_modules_available_api_ontology_modules_get",
         "responses": {
           "200": {
@@ -2406,6 +2406,62 @@
           }
         },
         "summary": "Chats",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/agent/chats/{chat_id}": {
+      "delete": {
+        "description": "Delete a saved conversation. Sessions that have it open are closed, so a\nlater turn cannot save it back.",
+        "operationId": "delete_chat_api_workspaces__workspace_id__agent_chats__chat_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chat_id",
+            "required": true,
+            "schema": {
+              "title": "Chat Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "workspace id",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "workspace id",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Chat Api Workspaces  Workspace Id  Agent Chats  Chat Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Chat",
         "tags": [
           "agent"
         ]

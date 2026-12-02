@@ -112,6 +112,18 @@ def chats(ctx: WorkspaceContext = Depends(get_ctx)) -> list[dict[str, Any]]:
     return _new_session(ctx).list_chats()
 
 
+@router.delete("/chats/{chat_id}")
+def delete_chat(chat_id: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
+    """Delete a saved conversation. Sessions that have it open are closed, so a
+    later turn cannot save it back."""
+    if not _new_session(ctx).delete_chat(chat_id):
+        raise HTTPException(status_code=404, detail=f"no chat {chat_id!r} in this workspace")
+    for sid, sess in list(_SESSIONS.items()):
+        if sess.ws_id == ctx.id and sess.snapshot().get("chat_id") == chat_id:
+            _dispose(_SESSIONS.pop(sid))
+    return {"deleted": chat_id}
+
+
 class ChatTitleBody(BaseModel):
     session_id: str
     title: str | None = None   # empty/None puts the chat back to "New chat"
