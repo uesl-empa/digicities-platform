@@ -201,3 +201,28 @@ def test_a_default_unit_comes_from_the_workspaces_modules(tmp_path):
     assert energy.get("FlowRate") == "KiloW" and energy.get("StorageCapacity") == "KiloW-HR"
     assert "FlowRate" not in core_only and "StorageCapacity" not in core_only
     assert core_only.get("Efficiency") == energy.get("Efficiency")    # the core's own units stay
+
+
+# ── asking often is cheap; an edit is still seen ─────────────────────────────
+def test_asking_again_soon_does_not_look_at_the_files(onto, monkeypatch):
+    """The explorer asks once per attribute: thousands of times for one large
+    workspace. Looking at the files each time took minutes on a mounted folder."""
+    first = ontology_modules.graph(onto)
+    looked = []
+    real = ontology_modules.files
+    monkeypatch.setattr(ontology_modules, "files", lambda *a, **k: looked.append(1) or real(*a, **k))
+    for _ in range(500):
+        assert ontology_modules.graph(onto) is first
+    assert looked == []
+
+
+def test_an_edited_module_is_seen_after_the_recheck_time(onto, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(ontology_modules.time, "monotonic", lambda: clock[0])
+    assert (URIRef(D + "Shrub"), None, None) not in ontology_modules.graph(onto)
+    f = onto / "modules" / "garden" / "dici_onto_garden.ttl"
+    f.write_text(GARDEN + 'dici_onto:Shrub a owl:Class ; rdfs:label "Shrub" .\n', encoding="utf-8")
+    import os
+    os.utime(f, (f.stat().st_atime, f.stat().st_mtime + 10))
+    clock[0] += ontology_modules.RECHECK_SECONDS + 1
+    assert (URIRef(D + "Shrub"), None, None) in ontology_modules.graph(onto)

@@ -29,6 +29,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import time
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterable, Iterator, Optional, Sequence, Tuple
@@ -117,6 +118,13 @@ def files(ontology_dir: Optional[Path] = None,
 
 
 _CACHE: dict = {}
+# (directory, modules asked for) -> (when the files were last looked at, cache key)
+_LOOKED: dict = {}
+# How long a look at the files holds. Asking the disk which files there are and
+# when they changed costs ~20 ms on a mounted folder, and the explorer asks once
+# per attribute: listing a large workspace's scenarios took 5 minutes, all of it
+# here. An edited ontology file is still picked up, within this many seconds.
+RECHECK_SECONDS = 5.0
 
 
 def graph(ontology_dir: Optional[Path] = None,
@@ -124,6 +132,13 @@ def graph(ontology_dir: Optional[Path] = None,
     """The core and the modules in force, parsed once per set of files.
 
     Shared between callers: copy it before changing it."""
+    base = Path(ontology_dir) if ontology_dir else default_dir()
+    wanted = modules if modules is not None else active()
+    asked = (str(base), None if wanted is None else tuple(sorted(set(wanted))))
+    now = time.monotonic()
+    looked = _LOOKED.get(asked)
+    if looked and now - looked[0] < RECHECK_SECONDS and looked[1] in _CACHE:
+        return _CACHE[looked[1]]
     paths = files(ontology_dir, modules)
     key = tuple((str(p), p.stat().st_mtime if p.exists() else None) for p in paths)
     if key not in _CACHE:
@@ -134,6 +149,7 @@ def graph(ontology_dir: Optional[Path] = None,
         if len(_CACHE) > 8:
             _CACHE.clear()
         _CACHE[key] = g
+    _LOOKED[asked] = (now, key)
     return _CACHE[key]
 
 
