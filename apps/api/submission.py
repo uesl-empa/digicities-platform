@@ -223,7 +223,11 @@ def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str
     conn = template.get("connection") or {}
     resolved = resolve_connection(conn)
     if resolved["transport"] == "http" and not resolved["url"]:
-        raise HTTPException(status_code=400, detail="Template has no connection.url.")
+        raise HTTPException(
+            status_code=400,
+            detail=("No service address is set for this registration (its connection has no "
+                    "url), so there is nowhere to send the payload. Set the address in the "
+                    "service's connection first."))
     # Don't send a hollow payload as if it were a scenario.
     hollow = None if req.force else _hollow_payload_reason(req.payload)
     if hollow:

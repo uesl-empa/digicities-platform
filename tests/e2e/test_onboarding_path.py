@@ -137,10 +137,18 @@ def test_a_new_chat_on_the_built_workspace_does_not_start_at_the_mapping(onboard
     assert scenario.removesuffix(".ttl") in reply, reply
 
 
-@pytest.mark.xfail(strict=True, reason="the agent writes a placeholder address "
-                   "(host.docker.internal:8020) when the folder names no service")
-def test_a_service_nobody_named_has_no_address(onboarded):
-    """The folder and its guide name no service address. The registration must
-    not carry one, so Submit can say that no service is set."""
-    template = onboarded.client.get(f"{B}/submission/templates").json()[0]
+def test_a_service_nobody_named_has_no_address_and_cannot_be_submitted_to(onboarded):
+    """The folder and its guide name no service address. The registration
+    carries none, and Submit says so instead of sending the payload somewhere."""
+    client = onboarded.client
+    template = client.get(f"{B}/submission/templates").json()[0]
     assert not template["url"], template["url"]
+
+    scenario = client.get(f"{B}/submission/scenarios").json()[0]["file"]
+    payload = client.post(f"{B}/submission/convert", json={
+        "template_file": template["file"], "scenario_file": scenario}).json()["payload"]
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": template["file"], "payload": payload, "scenario_file": scenario})
+    assert r.status_code == 400, r.text
+    assert "No service address is set" in r.json()["detail"]
+    assert onboarded.service.received == []
