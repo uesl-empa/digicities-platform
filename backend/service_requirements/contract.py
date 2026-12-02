@@ -33,6 +33,9 @@ so they cannot disagree about what a contract asks for.
   ``derived_attributes``. The lists hold references as written (``T.A``),
   never payload field names. ``required_attributes`` is deprecated: every
   reference is required already.
+* **Required of some records** (``required_when``, optional): a value required
+  only of the records with a given class at one end (a flow into a consumer needs
+  a demand). See :func:`required_when`; never sent.
 """
 from __future__ import annotations
 
@@ -54,8 +57,11 @@ UNITS_KEY = "units"
 CONFIGURATION_IN_PAYLOAD_KEY = "configuration_in_payload"
 # Top-level keys that describe the contract and never reach the payload.
 OUTPUTS_KEY = "outputs"
+# A value required only of the records with a given class at one end of them
+# (see ``required_when``). Describes the contract and is never sent.
+REQUIRED_WHEN_KEY = "required_when"
 NON_PAYLOAD_KEYS = ("connection", UNITS_IN_PAYLOAD_KEY, CONFIGURATION_IN_PAYLOAD_KEY,
-                    OUTPUTS_KEY) + CONTROL_KEYS
+                    OUTPUTS_KEY, REQUIRED_WHEN_KEY) + CONTROL_KEYS
 # An output of the whole run, not of one component in it.
 SCENARIO_CLASS = "Scenario"
 
@@ -226,11 +232,58 @@ def iter_references(block: Any) -> Iterator[Reference]:
 
 
 def exempt_references(contract: Any) -> set:
-    """The references the contract lists as optional or derived, as written."""
+    """The references the contract lists as optional or derived, as written,
+    and those it requires only of some records (``required_when``): no record
+    must hold those by the plain rule; payload validation checks them per record."""
     if not isinstance(contract, dict):
         return set()
     listed = list(contract.get(OPTIONAL_KEY) or []) + list(contract.get(DERIVED_KEY) or [])
-    return {str(item).strip() for item in listed}
+    return {str(item).strip() for item in listed} | set(required_when(contract))
+
+
+# The ends a ``required_when`` rule may name, and the flow-end member each reads.
+WHEN_ENDS = {"source": "hassource", "destination": "hasdestination"}
+
+
+def required_when(contract: Any) -> dict:
+    """``{reference: {end: (class, ...)}}`` from the contract's ``required_when``.
+
+    ``EnergyCarrierFlow.SinkUseEquals: {destination: EnergyConsumer}`` requires
+    the value of every flow whose destination is an EnergyConsumer, and of no
+    other flow. With two ends named, both must match; a list names any of
+    several classes. A rule that names no end or an unknown one is left out
+    here and reported by payload validation (see ``when_rule_faults``)."""
+    if not isinstance(contract, dict) or not isinstance(contract.get(REQUIRED_WHEN_KEY), dict):
+        return {}
+    out: dict = {}
+    for key, cond in contract[REQUIRED_WHEN_KEY].items():
+        if not isinstance(cond, dict):
+            continue
+        out[str(key).strip()] = {
+            str(end).strip(): tuple(str(c).strip() for c in (cls if isinstance(cls, list) else [cls]))
+            for end, cls in cond.items()}
+    return out
+
+
+def when_rule_faults(contract: Any) -> list:
+    """What is wrong with the contract's ``required_when`` rules, in words."""
+    if not isinstance(contract, dict) or REQUIRED_WHEN_KEY not in contract:
+        return []
+    raw = contract[REQUIRED_WHEN_KEY]
+    if not isinstance(raw, dict):
+        return [f"'{REQUIRED_WHEN_KEY}' must map references to conditions"]
+    faults = []
+    for key, cond in raw.items():
+        if parse_reference(str(key).strip()) is None:
+            faults.append(f"'{REQUIRED_WHEN_KEY}': '{key}' is not a reference (Class.Attribute)")
+        if not isinstance(cond, dict) or not cond:
+            faults.append(f"'{REQUIRED_WHEN_KEY}': '{key}' names no end (source or destination)")
+            continue
+        for end in cond:
+            if str(end).strip() not in WHEN_ENDS:
+                faults.append(f"'{REQUIRED_WHEN_KEY}': '{key}' names '{end}'; "
+                              f"an end is one of {', '.join(WHEN_ENDS)}")
+    return faults
 
 
 def derived_references(contract: Any) -> list:
