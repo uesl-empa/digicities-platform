@@ -72,6 +72,25 @@ def test_add_physical_attribute_requires_unit(funcs):
     assert "QUDT unit is required" in msg
 
 
+def test_the_core_may_leave_a_physical_attributes_unit_to_its_modules(tmp_path, monkeypatch):
+    """A workspace's attribute serves one domain and states its unit (above). The
+    core names no domain: a general physical attribute of it may have none, and
+    each module gives the unit of its domain."""
+    import shutil
+    onto = tmp_path / "onto"
+    shutil.copytree(OntologyFunctions._resolve_global_ontology_dir(), onto)
+    monkeypatch.setenv("ONTOLOGY_DIR", str(onto))
+    of = OntologyFunctions(storage=WorkspaceStorage.local(str(tmp_path / "ws")), workspace_id="ws")
+    ok, msg = of.add_attribute("CORE_ONTOLOGY_MODIFICATION", "Physical", "Throughput Rate")
+    assert ok, msg
+    core = rdflib.Graph().parse(onto / "dici_onto_core.ttl", format="turtle")
+    assert (DICI.ThroughputRate, RDFS.subClassOf, DICI.PhysicalAttribute) in core
+    assert list(core.objects(DICI.ThroughputRate, DICI.hasDefaultUnit)) == []
+    # every other kind that needs a unit still needs one, in the core too
+    ok, msg = of.add_attribute("CORE_ONTOLOGY_MODIFICATION", "Geospatial", "Footprint Outline")
+    assert not ok and "QUDT unit is required" in msg
+
+
 def test_add_event_attribute_writes_temporal_precision(funcs):
     ok, msg = funcs.add_attribute(EXT, "Event", "InstallDate",
                                   temporal_precision="YearMonth")

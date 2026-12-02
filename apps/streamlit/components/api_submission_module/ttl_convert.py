@@ -296,7 +296,17 @@ def render_scenario_selection_tab():
                             validation = validate_payload(converted, template_content)
 
                             if clean_missing:
-                                converted = finish_payload(converted, template_content)
+                                from backend.api_submission.run_settings import (
+                                    workspace_run_settings,
+                                )
+                                unread_settings = []
+                                settings = workspace_run_settings(
+                                    getattr(_ctx, "storage", None), schema,
+                                    skipped=unread_settings)
+                                for u in unread_settings:
+                                    st.warning(f"{u['file']}: its run settings are not in the "
+                                               f"payload ({u['error']}).")
+                                converted = finish_payload(converted, template_content, settings)
 
                             results[filename] = {
                                 'success': True,

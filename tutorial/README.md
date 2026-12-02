@@ -20,7 +20,7 @@ One command from the repo root brings up the stack, loads the sample data, and o
 python tutorial/start_tutorial.py
 ```
 
-That runs `docker compose up -d`, waits for Fuseki at `http://localhost:3030`, creates the `workspace_demo` dataset, loads the core ontology plus `sample_data/alpine_village.ttl` into it, and launches Jupyter Lab on `01_ontology_basics.ipynb`.
+That runs `docker compose up -d`, waits for Fuseki at `http://localhost:3030`, creates the `workspace_demo` dataset, loads the core ontology and its domain modules plus `sample_data/alpine_village.ttl` into it, and launches Jupyter Lab on `01_ontology_basics.ipynb`.
 
 **If the NextCloud overlay is enabled** (see [`08_nextcloud.md`](08_nextcloud.md)), the launcher also seeds the workspace with an ontology extension and three data products (demand CSV, PV generation CSV, GeoJSON map) so the Streamlit UI has content in every module — not just empty states. Silent no-op when NextCloud isn't running.
 

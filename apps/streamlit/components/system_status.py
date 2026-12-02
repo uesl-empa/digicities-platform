@@ -273,6 +273,8 @@ def _section_ontology() -> None:
 
     _kv("Directory", str(onto_dir))
     _kv("Core TTL", f"{core_status} ({core_size})")
+    from backend import ontology_modules
+    _kv("Domain modules", ", ".join(ontology_modules.available(onto_dir)) or "none")
     _kv("User extensions", f"{ext_files} .ttl file(s)")
     _kv("Exports", f"{export_files} .ttl file(s)")
     _kv("Mapping inputs", f"{mapping_inputs} .ttl file(s)")

@@ -11,10 +11,13 @@ attribute moves.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from rdflib import OWL, RDF, RDFS, Graph, Literal, Namespace, URIRef
 
+from backend import ontology_modules
 from backend.ontology_kinds import DICI, AttributeKind
 from backend.ontology_manager.functions.attribute_ops import AttributeMixin
 from backend.ontology_manager.functions.component_ops import ComponentMixin
@@ -124,7 +127,8 @@ def test_moving_a_component_keeps_its_attributes_value_kind():
     """The category moves with its component; the attribute under it keeps both
     its category and its value kind."""
     g = Graph()
-    g.parse("data/ontology/dici_onto_core.ttl")
+    for part in ontology_modules.files(Path("data/ontology")):   # the core and its modules
+        g.parse(part)
     g.add((DICI.Pump, RDF.type, OWL.Class))
     g.add((DICI.Pump, RDFS.subClassOf, DICI.Storage))
     ensure_scaffold(g, g, DICI.Pump)
@@ -153,7 +157,8 @@ def test_removed_component_takes_only_its_own_empty_category():
 
 def test_attribute_categories_by_domain_and_range_not_spelling():
     g = Graph()
-    g.parse("data/ontology/dici_onto_core.ttl")
+    for part in ontology_modules.files(Path("data/ontology")):   # the core and its modules
+        g.parse(part)
     g.add((DICI.Pump, RDFS.subClassOf, DICI.Component))
     g.add((DICI.PumpAttribute, RDFS.subClassOf, DICI.ComponentAttribute))
     g.add((DICI.PumpAttribute, RDFS.label, Literal("Pump Attribute")))

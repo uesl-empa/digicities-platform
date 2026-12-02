@@ -187,3 +187,53 @@ def test_the_bundled_demo_is_complete_and_sends_its_categories():
         (building,) = raw["scenario_data"]["location"][0]["buildings"]
         assert (building["HeatingSupply"], building["DHWSupply"]) == (heating, dhw), name
         assert building["SIA2024BuildingType"] == "MFH"
+
+
+def test_a_class_listed_as_optional_may_have_no_instances():
+    """A registration that serves several scenarios reads classes some of them
+    lack (a storage case has no generators): listed as optional, the class's
+    empty list is noted, not an error. An unlisted class's empty list still is."""
+    contract = {"service_name": "Plant", "optional_attributes": ["EnergyGenerator"],
+                "scenario_data": {
+                    "generators": {"link": "CL.Scenario.EnergyGenerator",
+                                   "template": {"uri": "EnergyGenerator.URI"}},
+                    "storages": {"link": "CL.Scenario.EnergyStorage",
+                                 "template": {"uri": "EnergyStorage.URI"}}}}
+    vr = validate_payload({"scenario_data": {"generators": [], "storages": [{"uri": "s1"}]}},
+                          contract)
+    assert vr.is_valid and any("no EnergyGenerator in this scenario" in w for w in vr.warnings)
+    vr = validate_payload({"scenario_data": {"generators": [{"uri": "g1"}], "storages": []}},
+                          contract)
+    assert not vr.is_valid and "no components found for link 'CL.Scenario.EnergyStorage'" in vr.errors[0]
+
+
+def test_a_link_listed_as_optional_may_be_empty_on_a_record():
+    """A record that names what it is linked to may be linked to nothing of a
+    class (a flow from a technology type no hub builds): with that one link listed
+    as optional, its empty list is noted, not an error. The class itself stays
+    required everywhere else, and an unlisted link's empty list still is an error."""
+    contract = {"service_name": "Hub",
+                "optional_attributes": ["CL.Flow.Technology"],
+                "scenario_data": {
+                    "technologies": {"link": "CL.Scenario.Technology",
+                                     "template": {"uri": "Technology.URI"}},
+                    "flows": {"link": "CL.Scenario.Flow",
+                              "template": {"uri": "Flow.URI",
+                                           "technologyOfFlow": {
+                                               "link": "CL.Flow.Technology",
+                                               "template": {"uri": "Technology.URI"}},
+                                           "demandOfFlow": {
+                                               "link": "CL.Flow.Demand",
+                                               "template": {"uri": "Demand.URI"}}}}}}
+    flows = [{"uri": "f1", "technologyOfFlow": [{"uri": "t1"}], "demandOfFlow": [{"uri": "d1"}]},
+             {"uri": "f2", "technologyOfFlow": [], "demandOfFlow": [{"uri": "d1"}]}]
+    payload = {"scenario_data": {"technologies": [{"uri": "t1"}], "flows": flows}}
+    vr = validate_payload(payload, contract)
+    assert vr.is_valid and any("linked to no Technology" in w for w in vr.warnings)
+    flows[1]["demandOfFlow"] = []
+    vr = validate_payload(payload, contract)
+    assert not vr.is_valid and "no components found for link 'CL.Flow.Demand'" in vr.errors[0]
+    flows[1]["demandOfFlow"] = [{"uri": "d1"}]
+    payload["scenario_data"]["technologies"] = []
+    vr = validate_payload(payload, contract)
+    assert not vr.is_valid and "CL.Scenario.Technology" in vr.errors[0]

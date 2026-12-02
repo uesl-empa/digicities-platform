@@ -29,7 +29,7 @@ extension, a replica, scenarios, and a service template.
 | `apps/streamlit/components/` | UI modules (Replica Builder, Scenario Builder, Service Requirements Builder, Assumptions, API Submission, …) — thin shells over `backend/` |
 | `apps/api/` | The REST API the React frontend (`digicities-frontend`) and the onboarding agent's chat use; also thin over `backend/` (see `apps/api/README.md`) |
 | `backend/` | Pure-Python core (no Streamlit): `graphdb/` (triplestore client + SPARQL), `triplestore/` (Fuseki/GraphDB backends), `replica_builder/`, `assumptions/`, `api_submission/` (incl. `ttl_converter.py`, the scenario→payload converter), `workspace/` (provisioning, registry) |
-| `data/ontology/` | The core ontology (`dici_onto_core.ttl`) used in local mode |
+| `data/ontology/` | The core ontology (`dici_onto_core.ttl`, no domain) and its domain modules (`modules/<name>/`, energy first) used in local mode |
 | `data/global_services/` | Bundled service templates (`demo_energy_simulator.yaml`, `flexibility_optimizer.yaml`) — the canonical shape for a `services/*.yaml` |
 | `demo_workspaces/` | Self-contained example workspace (`energy-simulation`) — copy its structure |
 | `tutorial/` | Jupyter notebooks (01–06 + 09) walking the API against the backend; `09_excel_import.ipynb` is the spreadsheet→replica path |
@@ -58,7 +58,8 @@ extension, a replica, scenarios, and a service template.
   `skos:example` / `skos:scopeNote`. When deciding which core class a new
   extension term hangs off (e.g. a *WindPark* is a `dici_onto:Location` —
   altLabel "Site"), consult the vendored term index at
-  `data/ontology/term-index.{json,md}` and the
+  `data/ontology/term-index.{json,md}` (core and modules; each term says its
+  `module`) and the
   [ontology repo](https://github.com/uesl-empa/digicities-ontology)'s
   `docs/AGENT_MAPPING_GUIDE.md`, or query the annotations via SPARQL. Annotate
   your own extension terms the same way.

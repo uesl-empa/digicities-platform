@@ -625,7 +625,8 @@ class RobustTTL2YAMLProcessor:
                     self._converted(attr, spec, 1.0)   # no limit stays no limit, if the unit fits
                     return _with_unit(value, self._unit_sent(spec, value))
                 raise UnitRefused("the value is not a number")
-            return _with_unit(self._converted(attr, spec, float(value)), self._unit_sent(spec, value))
+            # The value as held: a whole number asked for in its own unit stays whole.
+            return _with_unit(self._converted(attr, spec, value), self._unit_sent(spec, value))
         except UnitRefused as exc:
             return refused(f"{ref.text} of {self._extract_name(str(context))}: {exc}")
 
@@ -649,6 +650,8 @@ class RobustTTL2YAMLProcessor:
         anything with a currency, ``{"per": KiloW-HR, "currency": CHF}``. None
         when the data states none, or more than one."""
         units = {_code(u) for n in nodes for u in self.g.objects(n, self.QUDT.unit)} - {""}
+        if not units and nodes and (ratio := self._ratio_unit(nodes[0])):
+            units = {ratio}
         currencies = {c for n in nodes if (c := _code(self._currency(n)))}
         unit = next(iter(units)) if len(units) == 1 else None
         if cost or currencies:
@@ -660,6 +663,18 @@ class RobustTTL2YAMLProcessor:
             return out or None
         return unit
 
+    def _ratio_unit(self, node: URIRef) -> Optional[str]:
+        """A ratio's unit, its numerator per its denominator (``KiloGM-PER-KiloW-HR``),
+        from the ``hasRatioUnits`` its class states; None for any other value."""
+        direct = list(self.g.objects(node, RDF.type))
+        for cls in direct + sorted(self._classes_of(node) - set(direct), key=str):
+            for ratio in self.view.objects(cls, self.DICI.hasRatioUnits):
+                num = next(self.view.objects(ratio, self.DICI.numeratorUnit), None)
+                den = next(self.view.objects(ratio, self.DICI.denominatorUnit), None)
+                if num is not None and den is not None:
+                    return f"{_code(num)}-PER-{_code(den)}"
+        return None
+
     def _series_nodes(self, attr: URIRef) -> List[URIRef]:
         """The attribute node and the series nodes it holds its series on."""
         return [attr] + [o for o in self.g.objects(attr, None)
@@ -667,7 +682,7 @@ class RobustTTL2YAMLProcessor:
 
     def _converted(self, attr: URIRef, spec: ValueSpec, value: float) -> float:
         """``value`` of the attribute node ``attr`` in the field's unit."""
-        unit = self.g.value(attr, self.QUDT.unit)
+        unit = self.g.value(attr, self.QUDT.unit) or self._ratio_unit(attr)
         kind = kind_of_node(self.view, attr)
         if kind in (AttributeKind.UNIT_BASED_COST, AttributeKind.SIMPLE_COST):
             out = convert_cost(value, str(unit) if unit is not None else None,
@@ -687,6 +702,8 @@ class RobustTTL2YAMLProcessor:
         it must already be in the field's unit."""
         nodes = self._series_nodes(attr)
         units = {str(u) for n in nodes for u in self.g.objects(n, self.QUDT.unit)}
+        if not units and (ratio := self._ratio_unit(attr)):
+            units = {ratio}
         if len(units) > 1:
             raise UnitRefused(f"the series states more than one unit ({', '.join(sorted(units))})")
         unit = next(iter(units), None)
@@ -802,14 +819,12 @@ class RobustTTL2YAMLProcessor:
             if category is not None:
                 return category
 
-        # Handle event/temporal
+        # A moment is sent as the graph holds it, in its precision: a year
+        # (`1990`), a month (`2026-10`), a day (`2026-10-05`), a time stamp with
+        # its offset. It was cut to `01-01-<year>`: every date the 1st of January.
         if kind is AttributeKind.EVENT:
             for val in self.g.objects(attr_uri, self.DICI.hasTemporalValue):
-                val_str = str(val)
-                year_match = re.search(r'(\d{4})', val_str)
-                if year_match:
-                    return f"01-01-{year_match.group(1)}"
-                return val_str
+                return str(val)
 
         # CurveAttribute stores its points in dici_onto:hasDataPoints (a JSON
         # [[x, y], ...] literal) with axis units alongside — return a
@@ -995,7 +1010,7 @@ def split_units(data: Any) -> tuple:
     return data, None
 
 
-def finish_payload(raw: Any, template: Any) -> Dict:
+def finish_payload(raw: Any, template: Any, configuration: Optional[tuple] = None) -> Dict:
     """The payload a service is sent, from the converter's raw output.
 
     Unresolved references and values refused for their unit are removed
@@ -1004,10 +1019,27 @@ def finish_payload(raw: Any, template: Any) -> Dict:
     it, in a top-level ``units`` block of the same shape (spec section 4.7).
     What the service does with the units is up to the service. A registration
     with ``units_in_payload: false`` is sent no ``units`` block; nor is one whose
-    own payload has a top-level ``units`` key, which is the tool's."""
+    own payload has a top-level ``units`` key, which is the tool's.
+
+    ``configuration`` is the workspace's run settings as
+    ``backend.api_submission.run_settings`` reads them (values, units): they are
+    sent in a top-level ``configuration`` list, their units under
+    ``units.configuration``, unless the registration says
+    ``configuration_in_payload: false``."""
+    from backend.api_submission import run_settings
     values, units = split_units(clean_placeholder_values(raw, template) or {})
     if not isinstance(values, dict):
         return values
+    settings, setting_units = configuration or ([], [])
+    if settings and run_settings.wanted(template):
+        if run_settings.CONFIGURATION_KEY in values:
+            print(f"[ttl_converter] no '{run_settings.CONFIGURATION_KEY}' list: the payload has a "
+                  f"'{run_settings.CONFIGURATION_KEY}' key of its own")
+        else:
+            values[run_settings.CONFIGURATION_KEY] = settings
+            if any(setting_units):
+                units = dict(units or {})
+                units[run_settings.CONFIGURATION_KEY] = setting_units
     wanted = not (isinstance(template, dict) and template.get(UNITS_IN_PAYLOAD_KEY) is False)
     if units and wanted:
         if UNITS_KEY in values:

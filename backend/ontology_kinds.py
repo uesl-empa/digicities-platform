@@ -9,8 +9,8 @@ how it is spelt. Every question here is answered with ``rdfs:subClassOf*`` /
 ``rdfs:subPropertyOf*`` over the graph you pass in.
 
 The graph you pass usually holds instance data only. ``with_core(g)`` returns a
-read-only view of ``g`` plus the vendored core ontology, so the hierarchy is
-there; pass a graph that also holds the workspace extension when extension
+read-only view of ``g`` plus the vendored core ontology and its modules, so
+the hierarchy is there; pass a graph that also holds the workspace extension when extension
 classes matter.
 
 ``AttributeKind`` is the closed set of value shapes the editors and emitters
@@ -21,8 +21,8 @@ code then dispatches on the enum member, never on a class name.
 from __future__ import annotations
 
 import os
+import re
 from enum import Enum
-from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Iterable, Optional, Set
 
@@ -92,12 +92,14 @@ def _ontology_dir() -> Path:
     return Path(__file__).resolve().parents[1] / "data" / "ontology"
 
 
-@lru_cache(maxsize=1)
 def core_graph() -> Graph:
-    """The vendored core ontology (parsed once per process)."""
-    g = Graph()
-    g.parse(_ontology_dir() / "dici_onto_core.ttl", format="turtle")
-    return g
+    """The vendored core ontology and the modules in force (parsed once per set).
+
+    The modules are those a session set (``ontology_modules.use_modules``), else
+    every vendored one: a module only adds terms, so a superset never changes
+    what a term of the core is."""
+    from backend import ontology_modules
+    return ontology_modules.graph(_ontology_dir())
 
 
 def with_core(g: Graph) -> Graph:
@@ -269,17 +271,23 @@ def resolve_category(g: Graph, attr_class: URIRef, value) -> Optional[URIRef]:
     value, or more than one, carries it. Record values are data, so exact
     equality on a stated notation or label is the match; the IRI is never read
     for it. A cell may also hold the value itself, its whole IRI (a replica
-    loaded from a graph and written back to a workbook carries its values so)."""
+    loaded from a graph and written back to a workbook carries its values so).
+    A whole number read as a decimal names the same code: a code column with
+    empty cells is read as decimals, so the code ``4`` arrives as ``4.0``."""
     text = str(value).strip()
     candidates = categorical_individuals(g, attr_class)
-    if URIRef(text) in candidates:
+    # Only text shaped like an IRI is tried as one: rdflib warns that a value with
+    # a space (`Bahnhof Wiedikon`) "will break" when it is merely tested.
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9+.-]*:\S+", text) and URIRef(text) in candidates:
         return URIRef(text)
-    for prop in (SKOS.notation, RDFS.label):
-        hits = {i for i in candidates if any(str(o) == text for o in g.objects(i, prop))}
-        if len(hits) == 1:
-            return hits.pop()
-        if hits:
-            return None
+    whole = re.fullmatch(r"(-?\d+)\.0+", text)
+    for written in (text, whole.group(1)) if whole else (text,):
+        for prop in (SKOS.notation, RDFS.label):
+            hits = {i for i in candidates if any(str(o) == written for o in g.objects(i, prop))}
+            if len(hits) == 1:
+                return hits.pop()
+            if hits:
+                return None
     return None
 
 

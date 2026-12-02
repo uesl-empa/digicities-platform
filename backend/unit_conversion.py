@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Tuple
@@ -48,9 +49,42 @@ def _units() -> dict:
 
 
 def unit_factor(code: str) -> Optional[Tuple[float, float, str]]:
-    """``(multiplier, offset, dimension vector)`` for a QUDT unit code, or None."""
+    """``(multiplier, offset, dimension vector)`` for a QUDT unit code, or None.
+    A code QUDT does not list but writes as one listed unit per another
+    (``KiloGM-PER-KiloW-HR``, how a ratio's two units are named) has the factor
+    of the one over the other."""
     row = _units().get(code)
-    return (row[0], row[1], row[2]) if row else None
+    return (row[0], row[1], row[2]) if row else _per(code)
+
+
+_AXES = "AELIMHT"
+
+
+def _exponents(vector: str) -> Optional[dict]:
+    """``{"A": 0.0, "E": 0.0, ...}`` from a QUDT dimension vector, or None."""
+    parts = re.findall(r"([AELIMHTD])(-?\d+(?:dot\d+)?)", vector)
+    if "".join(k for k, _ in parts) != _AXES + "D":
+        return None
+    return {k: float(v.replace("dot", ".")) for k, v in parts if k != "D"}
+
+
+def _vector(exponents: dict) -> str:
+    def num(x: float) -> str:
+        return str(int(x)) if x == int(x) else str(x).replace(".", "dot")
+    dimensionless = all(v == 0 for v in exponents.values())
+    return "".join(f"{k}{num(exponents[k])}" for k in _AXES) + ("D1" if dimensionless else "D0")
+
+
+def _per(code: str) -> Optional[Tuple[float, float, str]]:
+    parts = code.split("-PER-")
+    for i in range(1, len(parts)):
+        num, den = _units().get("-PER-".join(parts[:i])), _units().get("-PER-".join(parts[i:]))
+        if not num or not den or num[1] or den[1] or not den[0]:
+            continue                       # an offset unit (DEG_C) has no ratio
+        a, b = _exponents(num[2]), _exponents(den[2])
+        if a is not None and b is not None:
+            return num[0] / den[0], 0.0, _vector({k: a[k] - b[k] for k in _AXES})
+    return None
 
 
 def _known(code: str, role: str) -> Tuple[float, float, str]:

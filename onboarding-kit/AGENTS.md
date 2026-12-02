@@ -70,7 +70,8 @@ its data. There is no prescribed answer.
    `skos:example`, `skos:scopeNote`). Before deciding where a domain concept
    hangs (e.g. a *WindPark* → `dici_onto:Location`, whose altLabels include
    "Site"), consult the generated **term index** — vendored in the platform
-   clone at `data/ontology/term-index.{json,md}`, no network needed — and follow
+   clone at `data/ontology/term-index.{json,md}`, no network needed; it covers the
+   core and the domain modules, and each term says its `module` — and follow
    the procedure in the ontology repo's **`docs/AGENT_MAPPING_GUIDE.md`**
    (<https://github.com/uesl-empa/digicities-ontology>) — or query the
    annotations via SPARQL.

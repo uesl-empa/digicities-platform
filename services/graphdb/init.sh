@@ -50,4 +50,16 @@ else
   echo "==> Warning: ontology load returned HTTP ${HTTP}: $(cat /tmp/upload_out.txt)"
 fi
 
+# Every vendored domain module, added beside the core (POST adds, PUT would replace).
+for MODULE in /init/ontology/modules/*/dici_onto_*.ttl; do
+  [ -f "$MODULE" ] || continue
+  echo "==> Loading ontology module $(basename "$MODULE") into <${ONTOLOGY_GRAPH}>..."
+  HTTP=$(curl -s -o /tmp/upload_out.txt -w "%{http_code}"     -X POST     "${GRAPHDB_URL}/repositories/${REPO}/rdf-graphs/service?graph=${ONTOLOGY_GRAPH}"     -H "Content-Type: text/turtle"     --data-binary "@${MODULE}")
+  if [ "$HTTP" = "204" ] || [ "$HTTP" = "200" ]; then
+    echo "==> Module loaded (HTTP ${HTTP})."
+  else
+    echo "==> Warning: module load returned HTTP ${HTTP}: $(cat /tmp/upload_out.txt)"
+  fi
+done
+
 echo "==> GraphDB initialisation complete."

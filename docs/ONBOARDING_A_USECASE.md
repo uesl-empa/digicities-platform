@@ -66,10 +66,12 @@ A workspace is a folder with the structure in
 [`WORKSPACE_LAYOUT.md`](WORKSPACE_LAYOUT.md). Two ways:
 
 - **In-app:** landing page → *Create a new workspace* (creates the folders +
-  `workspace_meta/metadata.json` for you).
+  `workspace_meta/metadata.json` for you). The app has no choice of ontology
+  modules yet, so the workspace uses every vendored module; through the API,
+  `POST /api/workspaces` takes `"ontology_modules": [...]`.
 - **By hand:** create the folder tree and a `workspace_meta/metadata.json`
-  (`id`, `name`, `description`, `tags`). Copy the shape of
-  `demo_workspaces/energy-simulation/`.
+  (`id`, `name`, `description`, `tags`, and optionally `ontology_modules`).
+  Copy the shape of `demo_workspaces/energy-simulation/`.
 
 The platform treats any folder with a populated `ontology/extensions/`,
 `ingestion/output/`, or `scenarios/` as a workspace.
@@ -84,7 +86,7 @@ in `.env` and restart Streamlit (`docker compose up -d`).
 
 This is the part you decide, not a lookup.
 
-**First, inspect what the core ontology already covers, and reuse it.** Don't
+**First, inspect what the core ontology and the workspace's domain modules already cover, and reuse it.** Don't
 invent a concept that exists. Browse the existing component and attribute classes
 with the **Ontology Manager** and **Digital Replica Explorer** modules (or query
 the graph — see [`SEMANTIC_LAYER.md`](SEMANTIC_LAYER.md)). The core already
@@ -95,7 +97,8 @@ defines, among others: `Component`, `Location`, `LocationAttribute`, `Attribute`
 (`rdfs:comment`), a precise definition (`skos:definition`), synonyms
 (`skos:altLabel` — e.g. `Location` lists "Site", "Area", "Zone"), examples
 (`skos:example` — "a wind park, a city district, a campus"), and disambiguation
-notes (`skos:scopeNote`). Use them: a generated lookup is vendored in this repo
+notes (`skos:scopeNote`). Use them: a generated lookup of the core and the
+modules (each term says its `module`) is vendored in this repo
 at `data/ontology/term-index.json` / `data/ontology/term-index.md`, and the
 [ontology repo](https://github.com/uesl-empa/digicities-ontology) (its source)
 ships the decision procedure in

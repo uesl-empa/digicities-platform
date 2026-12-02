@@ -81,6 +81,11 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
             :func:`backend.ontology_scaffold.link_predicate`); a column no
             declared predicate links is an error naming it. A predicate is
             never made up from the sheet and column names.
+
+    Returns:
+        list[str]: what was read but not written, one note per column (a link
+        whose target no row defines). Raises ValueError if an id is on more
+        than one row of a sheet.
     """
     import pandas as pd
     import math
@@ -115,6 +120,67 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
         if math.isinf(num):
             return f'"{"INF" if num > 0 else "-INF"}"^^xsd:double'
         return f'"{format_decimal(num)}"^^xsd:decimal'
+
+    def measured_literal(value):
+        """A measured value or a cost as a Turtle literal, in the form the cell
+        gives it: a whole number written as one (`6`, a count) stays a whole
+        number, as a simple value does; `6.0` and `6.5` are decimals."""
+        import numpy as np
+        if isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_)):
+            return f'"{int(value)}"^^xsd:integer'
+        if isinstance(value, str) and re.fullmatch(r"-?(0|[1-9][0-9]*)", value.strip()):
+            return f'"{int(value.strip())}"^^xsd:integer'
+        return number_literal(float(value))
+
+    def simple_value_literal(value):
+        """A simple value as a Turtle literal, in the form the cell gives it.
+        Text stays text, so a code with leading zeros keeps them."""
+        import numpy as np
+        if isinstance(value, (bool, np.bool_)):
+            return f'"{str(bool(value)).lower()}"^^xsd:boolean'
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return f'"{_lit(str(value).strip())}"^^xsd:string'
+        if math.isnan(num):
+            return f'"{_lit(str(value).strip())}"^^xsd:string'
+        if isinstance(value, str):
+            text = value.strip()
+            if re.fullmatch(r"-?(0|[1-9][0-9]*)", text):     # a whole number written out
+                return f'"{int(text)}"^^xsd:integer'
+            if not re.fullmatch(r"-?(0|[1-9][0-9]*)?\.[0-9]+([eE][-+]?[0-9]+)?|-?[1-9][0-9]*[eE][-+]?[0-9]+",
+                                text) and not math.isinf(num):
+                return f'"{_lit(text)}"^^xsd:string'     # a code that only looks like a number (007)
+            return number_literal(num)
+        if math.isfinite(num) and num.is_integer():
+            return f'"{int(num)}"^^xsd:integer'
+        return number_literal(num)
+
+    def date_literal(value):
+        """A date as a Turtle literal, typed only as what it is: a date, or a
+        time stamp at midnight (how a spreadsheet holds a date), is an
+        xsd:date; a time stamp with a time of day is an xsd:dateTime; text
+        that is neither stays text, never an xsd:date it could not be."""
+        if isinstance(value, datetime.datetime):
+            stamp = value
+        elif isinstance(value, datetime.date):
+            return f'"{value.isoformat()}"^^xsd:date'
+        else:
+            text, stamp = str(value).strip(), None
+            for fmt in ('%d.%m.%Y', '%d/%m/%Y'):
+                try:
+                    stamp = datetime.datetime.strptime(text, fmt)
+                    break
+                except ValueError:
+                    continue
+            if stamp is None:
+                try:
+                    stamp = datetime.datetime.fromisoformat(text)
+                except ValueError:
+                    return f'"{_lit(text)}"'
+        if stamp.time() == datetime.time(0) and stamp.tzinfo is None:
+            return f'"{stamp.date().isoformat()}"^^xsd:date'
+        return f'"{stamp.isoformat()}"^^xsd:dateTime'
 
     def generate_instance_uri(project_uri, sheet_name, row_id, uri_mode):
         """Generate instance URI based on the specified URI mode.
@@ -285,10 +351,10 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
 
     if has_7th_header:
         # Read Excel file with 7 header rows to include LinkedClassObjectType
-        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5, 6])
+        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5, 6], dtype=object)
     else:
         # Read Excel file with 6 header rows (original behavior)
-        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5])
+        sheets = pd.read_excel(file_path, sheet_name=None, header=[0, 1, 2, 3, 4, 5], dtype=object)
 
     ttl_lines = []
     # TTL prefixes
@@ -367,24 +433,18 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                     if attr_name_r == "description":
                         ref_props.append(f'\trdfs:label "{_lit(val_str)}"')
                     elif attr_name_r == "ReferenceType":  # debt-ok: Reference sheet column header
-                        ref_props.append(f'\tdici_onto:hasReferenceType {dici_term(val_str)}')
+                        # A declared kind of source (a value of ReferenceType, found
+                        # by its code or label); a cell no value declares keeps the
+                        # dici_onto term it names, as core's DOI is written.
+                        kind = _resolve_category(_schema, _DICI.ReferenceType, val_str)
+                        ref_props.append(f'\tdici_onto:hasReferenceType '
+                                         f'{f"<{kind}>" if kind else dici_term(val_str)}')
                     elif attr_name_r == "URL":
                         ref_props.append(f'\tschema:url "{_lit(val_str)}"^^xsd:anyURI')
                     elif attr_name_r == "comment":
                         ref_props.append(f'\trdfs:comment "{_lit(val_str)}"')
                     elif attr_name_r == "AccessDate":
-                        if isinstance(val, (datetime.datetime, datetime.date)):
-                            date_str = val.strftime('%Y-%m-%d') if hasattr(val, 'strftime') else str(val)
-                        else:
-                            parsed = None
-                            for fmt in ['%Y-%m-%d', '%d.%m.%Y', '%d/%m/%Y']:
-                                try:
-                                    parsed = datetime.datetime.strptime(val_str, fmt).strftime('%Y-%m-%d')
-                                    break
-                                except ValueError:
-                                    continue
-                            date_str = parsed if parsed else val_str
-                        ref_props.append(f'\tdcterms:dateAccessed "{_lit(date_str)}"^^xsd:date')
+                        ref_props.append(f'\tdcterms:dateAccessed {date_literal(val)}')
 
                 reference_declarations.append(" ;\n".join(ref_props) + " .")
                 reference_declarations.append("")
@@ -403,15 +463,29 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
     # instance query. The replica must contain only what the workbook defines, so
     # collect the real ids up front and refuse to link to anything else.
     known_instances = defaultdict(set)          # sheet name -> {row id}
+    # An id names one record: its URI. Two rows with the same id wrote both rows'
+    # values onto that one URI (a cost of 400 AND 350 on the same attribute), and
+    # every reader then picked one. Which row is meant is the workbook's to say,
+    # so a repeated id stops the import, naming each one and its rows.
+    first_row = len(next(iter(sheets.values())).columns[0]) + 1 if sheets else 1
+    repeated = []
     for _name, _df in sheets.items():
-        if _name in ("Data Validation", "Reference"):  # debt-ok: workbook sheet names, not ontology terms
+        if _name == "Data Validation":  # debt-ok: workbook sheet name, not an ontology term
             continue
         _id_col = next((c for c in _df.columns if c[0] == "id"), None)
         if _id_col is None:
             continue
-        for _v in _df[_id_col]:
+        _rows = defaultdict(list)
+        for _i, _v in enumerate(_df[_id_col]):
             if is_nonempty(_v):
-                known_instances[_name].add(str(_v).strip())
+                _rows[str(_v).strip()].append(first_row + _i)
+        repeated += [f"{_name}: id '{_id}' is on rows {', '.join(map(str, _at))}"
+                     for _id, _at in _rows.items() if len(_at) > 1]
+        if _name != "Reference":  # debt-ok: the workbook's Reference sheet name
+            known_instances[_name] = set(_rows)
+    if repeated:
+        raise ValueError(f"{len(repeated)} id(s) are used on more than one row; an id "
+                         f"names one record, so each row needs its own: " + "; ".join(repeated))
     known_instances["Reference"] = set(ref_uri_map)
     unresolved_links = []
 
@@ -487,8 +561,9 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                     else:
                         non_time_cols.append(col)
 
-                # Process time-based variants
-                if time_variants:
+                # Process time-based variants. A row whose series cells are all
+                # empty has no series: no attribute is written for it.
+                if any(is_nonempty(row[c]) for c in time_variants.values()):
                     # Create a single attribute URI for all time variants
                     single_attr_uri = generate_attribute_uri(instance_uri, attr_name, uri_mode)
 
@@ -713,8 +788,8 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                                     # via rdfs:range once the closure is materialized.
                                     if not resolves_in_workbook(value):
                                         unresolved_links.append(
-                                            f"{sheet_name}.{row_id}.{attr_name} -> "
-                                            f"'{str(value).strip()}'")
+                                            (f"{sheet_name}.{attr_name}", str(row_id).strip(),
+                                             str(value).strip()))
                                         continue
                                     link_sheet, _, link_id = str(value).strip().partition("/")
                                     target_uri = (f"<{project_uri}/{escape_iri(link_sheet.strip())}/"
@@ -784,15 +859,10 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                             if datasource_value and is_nonempty(datasource_value):
                                 attr_lines.extend(get_datasource_lines(datasource_value, ref_uri_map))
 
-                        # Handle the value - use dici_onto:hasAttributeValue
-                        try:
-                            numeric_val = float(value)
-                            if not math.isnan(numeric_val):
-                                attr_lines.append(f'dici_onto:hasAttributeValue {number_literal(numeric_val)}')
-                            else:
-                                attr_lines.append(f'dici_onto:hasAttributeValue "{_lit(value)}"^^xsd:string')
-                        except:
-                            attr_lines.append(f'dici_onto:hasAttributeValue "{_lit(str(value).strip())}"^^xsd:string')
+                        # The value in the form the workbook gives it: a yes/no stays a
+                        # yes/no, a whole number a whole number, a fraction a decimal,
+                        # anything else text.
+                        attr_lines.append(f'dici_onto:hasAttributeValue {simple_value_literal(value)}')
 
                         # Format with semicolons and final period
                         formatted_attr = f"{attr_lines[0]} ;\n\t" + " ;\n\t".join(attr_lines[1:]) + " ."
@@ -827,7 +897,7 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             numeric_val = float(value)
                             if not math.isnan(numeric_val):
-                                attr_lines.append(f'\tqudt:value {number_literal(numeric_val)} ;')
+                                attr_lines.append(f'\tqudt:value {measured_literal(value)} ;')
                             else:
                                 attr_lines.append(f'\tqudt:value "{_lit(value)}"^^xsd:string ;')
                         except:
@@ -883,16 +953,25 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             # Check for full timestamp (ISO format or similar)
                             if 'T' in value_str or (':' in value_str and len(value_str) > 5):
-                                # Try parsing as datetime
-                                for fmt in ['%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S', '%d.%m.%Y %H:%M:%S']:
+                                # A time stamp as ISO 8601 writes it, its offset kept
+                                # (`2026-10-08T06:10:00+02:00`), or day first.
+                                try:
+                                    dt = datetime.datetime.fromisoformat(value_str.replace('Z', '+00:00'))
+                                except ValueError:
                                     try:
-                                        dt = datetime.datetime.strptime(value_str, fmt)
-                                        temporal_value = dt.strftime('%Y-%m-%dT%H:%M:%S')
-                                        temporal_type = "xsd:dateTime"
-                                        attr_lines.append(f"\tdici_onto:hasTemporalPrecision dici_onto:DateTime")
-                                        break
-                                    except:
-                                        continue
+                                        dt = datetime.datetime.strptime(value_str, '%d.%m.%Y %H:%M:%S')
+                                    except ValueError:
+                                        dt = None
+                                if dt is not None and isinstance(value, datetime.datetime) \
+                                        and dt.time() == datetime.time(0) and dt.tzinfo is None:
+                                    # A spreadsheet holds a date as a time stamp at midnight.
+                                    temporal_value = dt.date().isoformat()
+                                    temporal_type = "xsd:date"
+                                    attr_lines.append(f"\tdici_onto:hasTemporalPrecision dici_onto:Date")
+                                elif dt is not None:
+                                    temporal_value = dt.isoformat()
+                                    temporal_type = "xsd:dateTime"
+                                    attr_lines.append(f"\tdici_onto:hasTemporalPrecision dici_onto:DateTime")
 
                             # Check for date with month (MM.YYYY or YYYY-MM or YYYY/MM)
                             elif '.' in value_str or '-' in value_str or '/' in value_str:
@@ -1044,7 +1123,7 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             numeric_val = float(value)
                             if not math.isnan(numeric_val):
-                                attr_lines.append(f'\tqudt:value {number_literal(numeric_val)} ;')
+                                attr_lines.append(f'\tqudt:value {measured_literal(value)} ;')
                             else:
                                 attr_lines.append(f'\tqudt:value "{_lit(value)}"^^xsd:string ;')
                         except:
@@ -1091,7 +1170,7 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
                         try:
                             numeric_val = float(value)
                             if not math.isnan(numeric_val):
-                                attr_lines.append(f'\tqudt:value {number_literal(numeric_val)} ;')
+                                attr_lines.append(f'\tqudt:value {measured_literal(value)} ;')
                             else:
                                 attr_lines.append(f'\tqudt:value "{_lit(value)}"^^xsd:string ;')
                         except:
@@ -1135,15 +1214,21 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
         f.write("\n".join(ttl_lines))
 
     # Say what was dropped. A skipped link is a real loss of information — quieter
-    # than an invented instance, but it must not be silent.
-    if unresolved_links:
-        print(f"Warning: {len(unresolved_links)} link(s) named a target this workbook "
-              f"does not define and were NOT written (they would have created instances "
-              f"with no data):")
-        for line in unresolved_links[:20]:
-            print(f"  - {line}")
-        if len(unresolved_links) > 20:
-            print(f"  …and {len(unresolved_links) - 20} more")
+    # than an invented instance, but it must not be silent: it is printed AND
+    # returned, one note per column, so the caller can show it to the user.
+    warnings_out = []
+    by_column = defaultdict(list)
+    for column, row_id, value in unresolved_links:
+        by_column[column].append((row_id, value))
+    for column, cells in by_column.items():
+        named = sorted({v for _, v in cells})
+        shown = ", ".join(f"'{v}'" for v in named[:5]) + (", …" if len(named) > 5 else "")
+        warnings_out.append(
+            f"{column}: {len(cells)} link(s) not written, because no row of this workbook "
+            f"is the record they name ({shown}). A link names a record as Sheet/id; give "
+            f"each target a row of its own, or the column a LinkedClassObjectType.")
+    for note in warnings_out:
+        print(f"Warning: {note}")
 
     # Validate with rdflib. A file that does not parse is skipped wholesale by
     # everything that loads it (provisioning, convert), so say so plainly.
@@ -1155,5 +1240,6 @@ def process_excel_to_ttl(project_uri, file_path, output_ttl_path, uri_mode="defa
     except Exception as e:
         print(f"ERROR: the generated TTL does not parse and will be skipped by "
               f"everything that loads it ({output_ttl_path}): {e}")
+    return warnings_out
 
 

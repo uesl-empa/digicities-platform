@@ -104,6 +104,9 @@ def test_a_value_already_in_the_unit_asked_for_passes_even_when_qudt_does_not_kn
     assert convert(60, "unit:KiloW-HR-PER-YR", "KiloW-HR-PER-YR") == 60
     assert convert_cost(0.1, "unit:Widget", "http://qudt.org/vocab/currency/CHF", "Widget", "CHF") == 0.1
     with pytest.raises(UnitRefused, match="not a QUDT unit"):
+        convert(60, "unit:Widget", "KiloW-HR")
+    # Written as one listed unit per another, it has their factor: energy per year is no energy.
+    with pytest.raises(UnitRefused, match="different kind of quantity"):
         convert(60, "unit:KiloW-HR-PER-YR", "KiloW-HR")
 
 

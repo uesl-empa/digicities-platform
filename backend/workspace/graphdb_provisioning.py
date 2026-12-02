@@ -14,7 +14,7 @@ the canonical named graphs. Idempotent — safe to call on every workspace open.
 
 Layout inside each workspace's dataset:
 
-    <http://ontology_dici_onto>   ← core ontology + workspace's ontology/extensions/*.ttl
+    <http://ontology_dici_onto>   ← core ontology + its domain modules + workspace's ontology/extensions/*.ttl
     <http://classes_and_attributes> ← workspace's ingestion/output/*.ttl (component
                                       instances + attributes; this is also where the
                                       Replica Builder's "Upload to GraphDB" writes, so
@@ -29,7 +29,6 @@ Layout inside each workspace's dataset:
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Optional
 
@@ -60,7 +59,7 @@ from .context import WorkspaceContext
 #
 # The named graph IRIs are load-bearing and defined once in
 # backend.graphdb.graphs:
-#   <ontology_dici_onto>     core ontology + workspace extensions (schema)
+#   <ontology_dici_onto>     core ontology + domain modules + workspace extensions (schema)
 #   <classes_and_attributes> component instances + their attributes
 #   <system_description>     component-to-component links (replica-built; NOT
 #                            written here so re-provisioning never wipes links)
@@ -69,11 +68,24 @@ from .context import WorkspaceContext
 #                            reload (stale once the instance data changes)
 
 
-def _core_ttl_path() -> Path:
-    """Resolve the vendored core ontology TTL on the platform side."""
+def _ontology_dir() -> Path:
+    """The vendored ontology provisioning loads (core + modules), platform side."""
     here = Path(__file__).resolve()
     repo_root = here.parents[2]  # backend/workspace/graphdb_provisioning.py → repo_root
-    return repo_root / "services" / "graphdb" / "ontology" / "dici_onto_core.ttl"
+    return repo_root / "services" / "graphdb" / "ontology"
+
+
+def _core_ttl_path() -> Path:
+    """Resolve the vendored core ontology TTL on the platform side."""
+    return _ontology_dir() / "dici_onto_core.ttl"
+
+
+def _schema_files(storage) -> list:
+    """The core and the domain modules the workspace uses (its card's
+    ``ontology_modules``, else every vendored module). A module the card names
+    that is not vendored stops provisioning: the graph would miss its classes."""
+    from backend import ontology_modules
+    return ontology_modules.files(_ontology_dir(), ontology_modules.workspace_modules(storage))
 
 
 # ---------------------------------------------------------------------------
@@ -155,22 +167,21 @@ def upload_ttl_to_graph(
 # ontology terms — internal invalidation state, never domain vocabulary.
 _COLLECTIONS_META_SUBJECT = "urn:digicities:collections"
 _COLLECTIONS_META_PRED = "urn:digicities:replicaFingerprint"
-# Which replica version the linked populations were materialized for: once per
-# version, so a population collection the user deletes is not rebuilt on every
-# open (a changed replica clears the graph, this marker with it).
-_POPULATIONS_META_PRED = "urn:digicities:populationsFingerprint"
 
 
-def _replica_fingerprint(ctx, core_path) -> str:
-    """Content hash of the AUTHORED replica sources (vendored core, workspace
-    extensions, instance TTLs). Hashes the file bytes, not parsed graphs —
-    blank-node labels make graph serializations unstable across runs."""
+def _replica_fingerprint(ctx, schema_paths) -> str:
+    """Content hash of the AUTHORED replica sources (vendored core and the
+    workspace's domain modules, workspace extensions, instance TTLs). Hashes the
+    file bytes, not parsed graphs — blank-node labels make graph serializations
+    unstable across runs. A module added or dropped changes it too."""
     import hashlib
     h = hashlib.sha256()
-    try:
-        h.update(Path(core_path).read_bytes())
-    except Exception:
-        pass
+    for schema_path in schema_paths:
+        h.update(Path(schema_path).name.encode("utf-8"))
+        try:
+            h.update(Path(schema_path).read_bytes())
+        except OSError:
+            pass
     for pattern in ("ontology/extensions/*.ttl", "ingestion/output/*.ttl"):
         try:
             for rel in sorted(ctx.storage.glob(pattern)):
@@ -213,22 +224,6 @@ def _stamp_collections_fingerprint(repo_id: str, fingerprint: str,
                       auth=getattr(backend, "auth", None), timeout=30)
     except requests.RequestException as exc:
         print(f"[graphdb_provisioning] fingerprint stamp on {repo_id} failed: {exc}")
-
-
-def _materialize_populations(ctx, repo_id: str, base_url: Optional[str]) -> None:
-    try:
-        from backend.collections import materialize_populations
-        from backend.graphdb.client import UnifiedGraphDBClient
-        url = (base_url or getattr(get_backend(), "base_url", None)
-               or os.getenv("FUSEKI_URL") or os.getenv("GRAPHDB_URL") or "http://localhost:3030")
-        client = UnifiedGraphDBClient(token="local", selected_repo=repo_id, base_url=url)
-        client.max_retries = 0          # a slow store skips this, never stalls the load
-        made = materialize_populations(client, ctx.id)
-        if made:
-            print(f"[graphdb_provisioning] {ctx.id}: {len(made)} linked population(s) "
-                  f"materialized in <{COLLECTIONS_GRAPH}>")
-    except Exception as exc:
-        print(f"[graphdb_provisioning] {ctx.id}: linked populations skipped: {exc}")
 
 
 def clear_graph(repo_id: str, graph_iri: str, base_url: Optional[str] = None) -> bool:
@@ -422,14 +417,16 @@ def ensure_workspace_repo(ctx: WorkspaceContext, base_url: Optional[str] = None)
     #     property paths (subClassOf*/subPropertyOf*) at query time — the pattern
     #     the Replica/Scenario Builders already use against these named graphs. ---
 
-    # Schema: core ontology + workspace extensions, authored into <ontology_dici_onto>.
+    # Schema: core ontology + the workspace's domain modules + its extensions,
+    # authored into <ontology_dici_onto>.
     schema_raw = rdflib.Graph()
-    core_path = _core_ttl_path()
-    if core_path.exists():
-        try:
-            schema_raw.parse(source=str(core_path), format="turtle")
-        except Exception as exc:
-            print(f"[graphdb_provisioning] core ontology load skipped: {exc}")
+    schema_paths = _schema_files(ctx.storage)
+    for onto_path in schema_paths:
+        if onto_path.exists():
+            try:
+                schema_raw.parse(source=str(onto_path), format="turtle")
+            except Exception as exc:
+                print(f"[graphdb_provisioning] ontology {onto_path.name} load skipped: {exc}")
     _parse_glob(schema_raw, "ontology/extensions/*.ttl", "extension")
 
     # Instances: component data, authored into <classes_and_attributes>.
@@ -489,7 +486,7 @@ def ensure_workspace_repo(ctx: WorkspaceContext, base_url: Optional[str] = None)
     # (<system_description> links are UI-written, not file-derived, so they
     # are outside the fingerprint — a collection stale by links alone is
     # recomputed from the Collections view.)
-    fingerprint = _replica_fingerprint(ctx, core_path)
+    fingerprint = _replica_fingerprint(ctx, schema_paths)
     previous = _collections_fingerprint(repo_id)
     if previous == fingerprint:
         print(f"[graphdb_provisioning] {ctx.id}: replica unchanged — "
@@ -499,13 +496,6 @@ def ensure_workspace_repo(ctx: WorkspaceContext, base_url: Optional[str] = None)
             print(f"[graphdb_provisioning] {ctx.id}: cleared derived "
                   f"<{COLLECTIONS_GRAPH}> (authored replica changed)")
         _stamp_collections_fingerprint(repo_id, fingerprint)
-
-    # Every linked population (the apples per tree, the turbines per park) is
-    # visible in Collections from the start, not only the statistics a service
-    # asks for. Once per replica version; never blocks provisioning.
-    if _collections_fingerprint(repo_id, _POPULATIONS_META_PRED) != fingerprint:
-        _materialize_populations(ctx, repo_id, base_url)
-        _stamp_collections_fingerprint(repo_id, fingerprint, _POPULATIONS_META_PRED)
 
     # Opening/provisioning IS working on the workspace — record it so the
     # landing page's last-updated stamp reflects graph-only sessions too.

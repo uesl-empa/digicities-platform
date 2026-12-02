@@ -154,7 +154,14 @@ def convert(req: ConvertReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[s
             f"components and attributes are missing from this payload ({s['error']})")
     if skipped_files and validation.data_quality == "good":
         validation.data_quality = "needs_review"
-    payload = finish_payload(raw, template)
+    from backend.api_submission.run_settings import workspace_run_settings
+    unread_settings: list[dict[str, str]] = []
+    settings = workspace_run_settings(storage, schema, skipped=unread_settings)
+    for s in unread_settings:
+        validation.warnings.append(
+            f"Service file {s['file']} could not be parsed, so its run settings are "
+            f"missing from this payload ({s['error']})")
+    payload = finish_payload(raw, template, settings)
     return {"payload": payload, "validation": asdict(validation)}
 
 
@@ -165,8 +172,9 @@ class SubmitReq(BaseModel):
     # (like the Streamlit results viewer); pass persist=False to skip.
     scenario_file: str | None = None
     persist: bool = True
-    # An empty payload (or one whose component arrays are all empty) is
-    # refused with 422; force=True sends it anyway.
+    # An empty payload (or one whose component arrays are all empty), or one the
+    # payload check finds invalid against the template, is refused with 422;
+    # force=True sends it anyway, and the response and the saved run say so.
     force: bool = False
 
 
@@ -223,6 +231,23 @@ def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str
             status_code=422,
             detail=(f"Refusing to submit: {hollow}. Re-run the conversion and check its "
                     f"validation report, or pass force=true to submit it anyway."))
+    # The payload is checked again against the template, as Convert checks it:
+    # a client of this route may send a payload Convert reported invalid, or one
+    # it built or edited itself. The check gives the same verdict on the payload
+    # as sent as on the raw one Convert checks (refused values and unresolved
+    # references are absent from it, which the check reports the same way).
+    from backend.api_submission.validation import validate_payload
+
+    check = validate_payload(req.payload, template)
+    if not check.is_valid and not req.force:
+        shown = "; ".join(check.errors[:10]) + (f"; and {len(check.errors) - 10} more"
+                                                 if len(check.errors) > 10 else "")
+        raise HTTPException(
+            status_code=422,
+            detail=(f"Refusing to submit: the payload is not valid for {req.template_file} "
+                    f"({len(check.errors)} error{'s' * (len(check.errors) != 1)}: {shown}). "
+                    f"Fix the data or the registration, or pass force=true to submit it anyway."))
+    forced = None if check.is_valid else {"forced": True, "errors": check.errors}
     # The payload's service_name must match the service actually submitted to
     # (Streamlit stamps it the same way before submitting).
     payload = dict(req.payload)
@@ -253,6 +278,8 @@ def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str
         out["error"] = tr.error_message
     if tr.request_id:
         out["request_id"] = tr.request_id
+    if forced:
+        out["validation"] = forced
 
     if req.persist:
         service_name = str(template.get("service_name") or req.template_file.rsplit(".", 1)[0])
@@ -284,6 +311,8 @@ def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str
         }
         if files:
             record["result_files"] = files
+        if forced:
+            record["validation"] = forced
         f.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
         out["saved"] = str(f.relative_to(ws_root(ctx))).replace("\\", "/")
     return out

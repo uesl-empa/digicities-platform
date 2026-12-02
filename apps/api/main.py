@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import Any
+from typing import Any, Optional
 
 # Windows consoles default to a legacy codepage (cp1252); backend progress
 # prints use emoji and must never crash a request over an un-encodable glyph.
@@ -278,6 +278,16 @@ def health() -> dict[str, str]:
     return out
 
 
+@app.get("/api/ontology/modules", tags=["meta"])
+def ontology_modules_available() -> dict[str, Any]:
+    """The domain modules of the ontology this installation vendors, beside the
+    core (which names no domain). A workspace names the ones it uses when it is
+    created (``ontology_modules``); a workspace that names none uses them all.
+    Each comes with the label, description and version its own header states."""
+    from backend import ontology_modules
+    return {"modules": ontology_modules.describe()}
+
+
 def _sort_workspaces(out: list[WorkspaceSummary], sort: str) -> None:
     """In place, matching the frontend's own (pre-pagination) client sort exactly:
     the chosen key, then bundled demos pinned first (stable, so it layers on top)."""
@@ -345,6 +355,9 @@ class CreateWorkspace(BaseModel):
     workspace_type: str = ""
     location: str = ""
     visibility: str = "private"        # 'private' (owner-only) | 'shared'
+    # The ontology's domain modules the workspace uses (GET /api/ontology/modules);
+    # left out: every vendored module, [] the core alone.
+    ontology_modules: Optional[list[str]] = None
 
 
 @app.post("/api/workspaces", response_model=WorkspaceSummary, tags=["workspaces"])
@@ -367,6 +380,7 @@ def create_workspace(body: CreateWorkspace,
             # No per-workspace choice: the installation's store (STORAGE_BACKEND —
             # NextCloud on a deployment, a local folder for testing).
             provision_graph=True,
+            ontology_modules=body.ontology_modules,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Create failed: {exc}") from exc
@@ -482,7 +496,15 @@ def workspace_info(ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
         "nextcloud": False,
         "triplestore": True,
         "updated_at": workspace_last_updated(root) if root.exists() else None,
+        "ontology_modules": _workspace_modules(meta),
     }
+
+
+def _workspace_modules(meta: dict) -> list[str]:
+    """The domain modules a workspace uses: its card's choice, else every vendored one."""
+    from backend import ontology_modules
+    names = ontology_modules.from_metadata(meta)
+    return ontology_modules.available() if names is None else names
 
 
 @app.get("/api/workspaces/{workspace_id}", response_model=WorkspaceSummary, tags=["workspaces"])
@@ -504,14 +526,21 @@ def get_workspace(ctx: WorkspaceContext = Depends(get_ctx)) -> WorkspaceSummary:
 
 @app.delete("/api/workspaces/{workspace_id}", tags=["workspaces"])
 def delete_workspace(drop_dataset: bool = True,
-                     ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
+                     ctx: WorkspaceContext = Depends(get_ctx),
+                     user: dict | None = Depends(current_user_optional)) -> dict[str, Any]:
     """Delete a workspace: its files, its triplestore dataset, its registration.
 
     Wraps ``backend.workspace.delete_workspace`` — the exact call behind the
-    Streamlit landing page's danger zone. Bundled demos are refused (403).
-    ``drop_dataset=false`` keeps the triplestore dataset (mirrors the
-    Streamlit "keep the triplestore dataset" checkbox).
+    Streamlit landing page's danger zone. Owner, editor or admin only, as for a
+    clear: seeing a workspace (shared with you) is not leave to delete it.
+    Bundled demos are refused (403). ``drop_dataset=false`` keeps the
+    triplestore dataset (mirrors the Streamlit "keep the triplestore dataset"
+    checkbox).
     """
+    from backend.db import workspaces_repo
+    if not ((user and user.get("is_admin"))
+            or workspaces_repo.can_edit(ctx.id, user["id"] if user else None)):
+        raise HTTPException(status_code=403, detail="Only the owner or an editor can delete this workspace.")
     from backend.workspace import WorkspaceProtected, delete_workspace as _delete
     try:
         result = _delete(ctx.id, drop_dataset=drop_dataset, ctx=ctx)
@@ -531,6 +560,43 @@ def delete_workspace(drop_dataset: bool = True,
     from .registry_cache import forget
     forget(ctx.id)
     return {"workspace": ctx.id, **result}
+
+
+class ClearBody(BaseModel):
+    confirm: str                           # the workspace id, typed back
+
+
+@app.post("/api/workspaces/{workspace_id}/clear", tags=["workspaces"])
+def clear_workspace(body: ClearBody, ctx: WorkspaceContext = Depends(get_ctx),
+                    user: dict | None = Depends(current_user_optional)) -> dict[str, Any]:
+    """Empty a workspace to a clean slate, keeping its id, card and owners.
+
+    Wraps ``backend.workspace.clear_workspace``: every file goes (data, replica,
+    extension, services, scenarios, series, queries, notebooks, the agent's chats),
+    the graph is emptied and the core ontology reloaded, and the workspace's open
+    agent chats are closed. ``confirm`` must be the workspace id (the UI has it
+    typed back). Owner, editor or admin only; bundled demos are refused (403).
+    """
+    if body.confirm.strip() != ctx.id:
+        raise HTTPException(status_code=400, detail=f"Type the workspace id `{ctx.id}` to confirm.")
+    from backend.db import workspaces_repo
+    if not ((user and user.get("is_admin"))
+            or workspaces_repo.can_edit(ctx.id, user["id"] if user else None)):
+        raise HTTPException(status_code=403, detail="Only the owner or an editor can clear this workspace.")
+    from backend.workspace import WorkspaceProtected, clear_workspace as _clear
+    from .agent import forget_workspace
+    chats_closed = forget_workspace(ctx.id)
+    try:
+        result = _clear(ctx)
+    except WorkspaceProtected as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if result["failed"] or not result["graphs_cleared"]:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"'{ctx.id}' was only partly cleared: "
+                    + ("; ".join(result["failed"][:5]) or "the triplestore did not confirm the clear")
+                    + ". Close any program holding its files and clear it again."))
+    return {"workspace": ctx.id, "chats_closed": chats_closed, **result}
 
 
 # ── provision (load + materialise the workspace graph) ─────────────────────────

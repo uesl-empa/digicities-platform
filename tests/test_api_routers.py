@@ -966,6 +966,52 @@ def test_submission_submit_accepts_partly_filled_payloads(client, ws):
     assert r.status_code == 200
 
 
+def _seed_orchard(ws):
+    """A registration that requires each tree's height, unless listed optional."""
+    d = ws / "services"
+    d.mkdir(exist_ok=True)
+    (d / "Orchard.yaml").write_text(yaml.safe_dump({
+        "service_name": "Orchard",
+        "connection": {"url": "http://localhost:59999/nope", "timeout": 2},
+        "scenario_data": {"trees": {"link": "CL.Scenario.Tree",
+                                    "template": {"uri": "Tree.URI", "height": "Tree.Height"}}}}),
+        encoding="utf-8")
+
+
+def test_submission_submit_refuses_a_payload_the_check_finds_invalid(client, ws):
+    """The REST route checks the payload against the template as Convert does: a
+    tree without its required height is refused before anything is sent or saved,
+    and the error names the field."""
+    _seed_orchard(ws)
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Orchard.yaml", "scenario_file": "s.ttl",
+        "payload": {"service_name": "Orchard", "scenario_data": {"trees": [
+            {"uri": "urn:t1", "height": 4.5}, {"uri": "urn:t2"}]}}})
+    assert r.status_code == 422, r.text
+    assert "trees[2].height" in r.json()["detail"] and "force=true" in r.json()["detail"]
+    assert client.get(f"{B}/submission/results").json() == []
+
+
+def test_submission_submit_sends_a_valid_payload_unmarked(client, ws):
+    _seed_orchard(ws)
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Orchard.yaml", "persist": False,
+        "payload": {"service_name": "Orchard", "scenario_data": {"trees": [{"uri": "urn:t1", "height": 4.5}]}}})
+    assert r.status_code == 200 and "validation" not in r.json()
+
+
+def test_submission_submit_force_sends_an_invalid_payload_and_says_so(client, ws):
+    """force=true still sends it; the response and the saved run carry the errors."""
+    _seed_orchard(ws)
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Orchard.yaml", "scenario_file": "s.ttl", "force": True,
+        "payload": {"service_name": "Orchard", "scenario_data": {"trees": [{"uri": "urn:t2"}]}}})
+    assert r.status_code == 200 and r.json()["ok"] is False      # sent (and failed to connect)
+    assert r.json()["validation"]["forced"] is True
+    saved = client.get(f"{B}/submission/results/content", params={"file": r.json()["saved"]}).json()
+    assert any("trees[1].height" in e for e in saved["validation"]["errors"])
+
+
 def test_health_reports_the_baked_agent_commit(client, monkeypatch):
     """CI bakes AGENT_COMMIT into the image; /health surfaces it (same
     string-map schema, the key is simply absent when not set)."""

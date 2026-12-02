@@ -66,22 +66,31 @@ triplestore that holds the same content as named graphs.
 
 - **Lives in:** the workspace folder (`ontology/`, `ingestion/`, `scenarios/`,
   `services/`, `workspace_meta/`, ...) and a triplestore dataset of the same id.
-- **Created by:** the workspace switcher in the web app (`POST /api/workspaces`).
+- **Created by:** the workspace switcher in the web app (`POST /api/workspaces`). The API's
+  optional `ontology_modules` sets the domain modules it uses (see below); the web app's
+  New workspace form lists the vendored modules, all ticked to start, and sends the ticked ones.
 
-### Ontology: core and workspace extension
+### Ontology: core, domain modules and workspace extension
 
 The ontology says what kinds of things exist and how they relate. The **core**
-is shared by every workspace: component classes (`Component` and its tree),
+names no domain and is shared by every workspace: component classes (`Component` and its tree),
 attribute classes (`Attribute`, its value kinds and the `ComponentAttribute`
 tree), and link predicates (everything under `linksComponent`). A **workspace
 extension** adds the classes one project needs, for example `WindTurbine` under
 the core `Turbine`. Every component class has an attribute category and a
 `has<Class>Attribute` predicate whose range is that category; the ontology
-manager writes this pattern for every class it adds.
+manager writes this pattern for every class it adds. A **domain module** adds
+one domain's classes on top of the core and changes nothing it says: the
+**energy** module holds energy carriers, consumers, generators, converters,
+storage and flows, meters and sensors for electricity, gas and heat, and solar
+and wind resources. A workspace uses the modules its card names
+(`"ontology_modules": ["energy"]` in `workspace_meta/metadata.json`, `[]` for
+the core alone); a card without the key uses every vendored module.
 
 - **Lives in:** core: `data/ontology/dici_onto_core.ttl` in the platform (built
-  from the ontology repo). Extension: `ontology/extensions/*.ttl`. Both are
-  loaded into the graph `http://ontology_dici_onto`.
+  from the ontology repo); modules: `data/ontology/modules/<name>/`. Extension:
+  `ontology/extensions/*.ttl`. The core, the workspace's modules and its
+  extensions are loaded into the graph `http://ontology_dici_onto`.
 - **Created by:** the onboarding agent (it replays an instruction file,
   `ontology/extensions/<workspace>_extension_instructions.json`, through the
   ontology manager), or by hand in the **Ontology Manager** module.
@@ -185,16 +194,17 @@ placeholders (`${ENV}`) are listed as "set at deployment" and never stored.
 
 A collection is a set of attribute values and its statistics: for example the
 hub heights of the turbines in each park, with mean, standard deviation and
-count. The platform builds one for every population of linked records, so the
-**Collections** view always shows the distributions. When a contract asks for
-a statistic (`Tree.WeightMean`), that value is attached to each container and
-delivered with the scenario. A scenario never carries the collection's own
+count. A collection is made only on request: someone builds it in the
+**Collections** view or asks the agent for statistics, or a contract asks for
+a statistic (`Tree.WeightMean`) and Convert computes it. That value is
+attached to each container and delivered with the scenario. A scenario never carries the collection's own
 bookkeeping.
 
-- **Lives in:** the graph `http://collections`. It is derived and recomputed on
-  every data reload.
-- **Created by:** provisioning (population collections) and Convert (the
-  statistics a contract asks for); the **Collections** module.
+- **Lives in:** the graph `http://collections`. It is derived: when the
+  replica changes the graph is cleared, and a collection is made again when it
+  is next asked for. Loading a workspace creates none.
+- **Created by:** the **Collections** module, the agent's statistics, and
+  Convert (the statistics a contract asks for).
 
 ### Payload
 

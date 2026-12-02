@@ -112,8 +112,9 @@ top-level-key   = "service_name"          (* MUST, a non-empty string *)
                 | "description"           (* MAY, free text *)
                 | "connection"            (* MAY, see section 7 *)
                 | "scenario_data"         (* MUST to produce a payload, a block *)
-                | "optional_attributes"   (* MAY, list of attribute-ref *)
+                | "optional_attributes"   (* MAY, list of attribute-ref or class *)
                 | "derived_attributes"    (* MAY, list of attribute-ref *)
+                | "required_when"         (* MAY, attribute-ref to end condition, below *)
                 | "required_attributes" ; (* deprecated, ignored: see section 6 *)
 
 block           = mapping of field-name to value ;
@@ -323,6 +324,41 @@ own payload has a top-level `units` key keeps it, and is sent no block either.
 `_stated_unit`, `_unit_sent`, `split_units`, `finish_payload`; `contract.py`
 `UNITS_KEY`, `UNITS_IN_PAYLOAD_KEY`.
 
+### 4.8 Run settings in the payload
+
+A service needs the settings of the run (a start, a number of steps, a discount
+rate, a solver) as much as the data. They are the workspace's service configuration
+profiles (`ServiceConfiguration`, in `services/*.ttl`), never part of a scenario, so
+the payload carries every profile in a top-level `configuration` list, one entry per
+profile. Their units are under `units.configuration`, in the same shape.
+
+```json
+{
+  "scenario_data": {"...": "..."},
+  "configuration": [
+    {"profile": "run", "service": "energy_study", "applies_to": [],
+     "settings": {"Start": "2030-01-01T00:00", "TimeSteps": 4, "DiscountRate": 0.05}},
+    {"profile": "pypsa", "service": "energy_study", "applies_to": [],
+     "settings": {"Solver": "highs"}}
+  ],
+  "units": {
+    "configuration": [{"settings": {"TimeSteps": "NUM", "DiscountRate": "UNITLESS"}}, null]
+  }
+}
+```
+
+- `service` is the service the profile configures; `applies_to` the components it
+  is tuned for (empty: the whole run).
+- A setting is named by its term (the class under `ConfigurationAttribute`) and is a
+  plain number or string.
+- A workspace with no profiles is sent no `configuration`.
+
+A contract with `configuration_in_payload: false` is sent none. A contract whose own
+payload has a top-level `configuration` key keeps it.
+
+**Source:** `run_settings.py` `read_run_settings`, `workspace_run_settings`;
+`ttl_converter.py` `finish_payload`; `contract.py` `CONFIGURATION_IN_PAYLOAD_KEY`.
+
 ## 5. Blocks and links
 
 ### 5.1 Root blocks
@@ -391,8 +427,29 @@ function.
 
 - `optional_attributes: [T.A, ...]`: the data may lack `T.A`. The field stays in the
   payload template; an instance without a value is sent without that field.
+  An entry that is a class (`T`) says a scenario may have no `T` at all: a link block
+  whose class it is may come out empty, and the payload check notes it instead of
+  failing. A registration that serves several scenarios lists the classes some of them
+  do not have (a storage case with no generators).
 - `derived_attributes: [T.A, ...]`: values the platform computes at convert time
   (section 6.3), exempt in the same way.
+- `required_when: {T.A: {destination: C}}`: the value is required of every record
+  of a list whose destination (or `source`) is a `C`, and asked of no other record.
+  One list can then hold records that need different values: a flow into a consumer
+  needs a demand, a flow out of an import a price. A list of classes means any of
+  them; naming both ends means both must match. Which class a record at an end is
+  comes from the payload's own lists (the converter puts every `C`, subclasses
+  included, in a list of `C`), so the contract must list `C` and the block must ask
+  for that end (`T.hasDestination`); the payload check reports a rule that breaks
+  either. The Scenario Builder's gate treats the value as optional (it keeps every
+  record); payload validation applies the rule per record. Never part of the payload.
+
+```yaml
+# example: fragment
+required_when:
+  EnergyCarrierFlow.SinkUseEquals: {destination: EnergyConsumer}
+  EnergyCarrierFlow.FlowOutEff:    {source: [EnergyConverter, EnergyStorage]}
+```
 
 The lists hold references as written in the contract (`T.A`), never payload field
 names, so two blocks with a field of the same name do not collide. `URI` and `label`
@@ -747,9 +804,12 @@ The result is `is_valid` (no errors), the errors and warnings, and a data qualit
 - A missing `request_stream` on a Redis contract.
 - Duplicated or contradictory field names.
 
-**Where it blocks:** the Streamlit submission refuses a payload that failed
-validation. The REST `POST /submit` refuses only an empty payload (all component
-lists empty), unless `force` is set (see issue 10).
+**Where it blocks:** the Streamlit submission and the web app refuse a payload that
+failed validation. The REST `POST /submit` checks the payload it is given against the
+template again and refuses an invalid one, or an empty one (all component lists
+empty), with 422, unless `force` is set; a forced submission carries the errors in
+its response and in the saved run (`validation`). The check gives the same verdict
+on the payload as sent as on the raw payload Convert checks.
 
 **Source:** `validation.py` `validate_payload`, `ValidationResult`;
 `apps/api/submission.py` (`convert`, `_hollow_payload_reason`, `submit`);
@@ -846,8 +906,9 @@ FIXED; each open one needs a decision.
    only when its reference's class segment is the block's class.
 9. **Text that looked like a reference was removed.** FIXED: the clean step
    removes a string only when it equals the contract's reference at that position.
-10. **REST submission does not block on validation errors.** Streamlit refuses a
-    payload that failed validation; `POST /submit` refuses only an empty one.
+10. **REST submission does not block on validation errors.** FIXED: `POST /submit`
+    checks the payload again and refuses an invalid one unless `force` is set
+    (section 10.3).
 11. **Aggregates were found by name.** FIXED: the platform computes the references
     listed under `derived_attributes`, from the ontology's declaration of each
     aggregate class (`aggregatesAttribute`, `usesStatistic`, core 0.7.0), never

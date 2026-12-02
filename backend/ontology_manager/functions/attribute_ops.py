@@ -138,10 +138,14 @@ class AttributeMixin:
         """Add a new attribute to the ontology"""
         try:
             kind = OM_TYPE_KIND.get(attribute_type)
+            core_mod = extension_filename == "CORE_ONTOLOGY_MODIFICATION"
 
-            # Validate type-specific requirements
+            # Validate type-specific requirements. A workspace's attribute serves one
+            # domain, so it states its unit. A physical attribute of the core may leave
+            # it to the modules: the core names no domain, and a flow rate is kW in one
+            # and m3/s in another.
             if kind in (AttributeKind.PHYSICAL, AttributeKind.GEOSPATIAL,
-                        AttributeKind.UNIT_BASED_COST) and not qudt_unit:
+                        AttributeKind.UNIT_BASED_COST) and not qudt_unit                     and not (core_mod and kind is AttributeKind.PHYSICAL):
                 return False, f"QUDT unit is required for {attribute_type} attributes"
 
             if kind is AttributeKind.CURVE and (not qudt_unit or not y_qudt_unit):
@@ -157,12 +161,11 @@ class AttributeMixin:
             from .. import hierarchy
 
             new_attribute = class_name(attribute_label)
-            core_mod = extension_filename == "CORE_ONTOLOGY_MODIFICATION"
 
             if core_mod:
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -191,7 +194,7 @@ class AttributeMixin:
                 ext_graph.add((new_attribute_uri, RDFS.subClassOf, kind.class_uri))
 
             # Handle different attribute types with their specific properties
-            if kind in (AttributeKind.PHYSICAL, AttributeKind.GEOSPATIAL):
+            if kind in (AttributeKind.PHYSICAL, AttributeKind.GEOSPATIAL) and qudt_unit:
                 default_unit = URIRef("http://qudt.org/vocab/unit/" + qudt_unit)
                 ext_graph.add((new_attribute_uri, dici_onto.hasDefaultUnit, default_unit))
 
@@ -268,7 +271,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -339,7 +342,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -523,7 +526,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -550,7 +553,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -644,7 +647,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
@@ -676,7 +679,7 @@ class AttributeMixin:
             if extension_filename == "CORE_ONTOLOGY_MODIFICATION":
                 if self.use_nextcloud:
                     return False, "Cannot modify core ontology in NextCloud mode (read-only)"
-                ext_graph = self.load_core_ontology()
+                ext_graph = self.load_core_file()
             else:
                 ext_graph = self.load_extension(extension_filename)
 
