@@ -20,12 +20,21 @@ from .auth_local import current_user_optional
 
 
 def ws_root(ctx: WorkspaceContext) -> pathlib.Path:
-    """This workspace's file root ($USECASES_DIR/<id>).
-
-    The one place the on-disk layout is spelled out — routers must not
-    re-derive it.
+    """The folder on this machine that holds this workspace's files: the
+    workspace's own folder when it is stored locally, its working copy when it
+    is stored remotely. The rule is ``backend.workspace.mirror.local_root``;
+    routers must not derive a path themselves.
     """
-    return pathlib.Path(os.getenv("USECASES_DIR", "/app/data/usecases")) / ctx.id
+    from backend.workspace import mirror
+    return mirror.local_root(ctx)
+
+
+def ws_storage(ctx: WorkspaceContext):
+    """This workspace's files as a storage over :func:`ws_root`. What routers
+    hand to backend code that takes a storage: every request then reads and
+    writes the same local files, whether it uses paths or a storage."""
+    from backend.workspace import mirror
+    return mirror.local_storage(ctx)
 
 
 def get_ctx(workspace_id: str = Path(..., description="workspace id"),

@@ -18,9 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.data_products import DataProductProcessor, analyzer
 from backend.workspace import WorkspaceContext
-from backend.workspace.storage import WorkspaceStorage
 
-from .deps import get_ctx, ws_root
+from .deps import get_ctx, ws_storage
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["data-products"])
 
@@ -31,16 +30,9 @@ CSV_MAX_ROWS = 500
 def _processor(ctx: WorkspaceContext) -> DataProductProcessor:
     """A headless processor for this workspace.
 
-    Mirrors the Streamlit tab's resolution: the workspace's own storage when
-    the context carries one, else the workspace tree under ``ws_root`` wrapped
-    as local storage (pure local mode, no registry/NextCloud required).
+    Private data products are read from the workspace's own files.
     """
-    storage = getattr(ctx, "storage", None)
-    if storage is None:
-        root = ws_root(ctx)
-        if root.is_dir():
-            storage = WorkspaceStorage.local(str(root))
-    return DataProductProcessor(workspace_id=ctx.id, workspace_storage=storage)
+    return DataProductProcessor(workspace_id=ctx.id, workspace_storage=ws_storage(ctx))
 
 
 def _scopes(scope: Optional[str]) -> list[tuple[str, bool]]:

@@ -9,10 +9,6 @@ from io import StringIO, BytesIO
 from xml.etree import ElementTree as ET
 from typing import List, Optional, Dict, Any, Union
 import filetype
-from dotenv import load_dotenv
-
-load_dotenv()
-
 
 class NextcloudClient:
     """

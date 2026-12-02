@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from backend.workspace import WorkspaceContext
 
-from .deps import get_ctx, ws_root
+from .deps import get_ctx, ws_root, ws_storage
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/replica", tags=["replica"])
 
@@ -35,7 +35,7 @@ def _workspace_ontology(ctx: WorkspaceContext):
     from backend.api_submission.materialize import workspace_schema
 
     unread: list = []
-    schema = workspace_schema(getattr(ctx, "storage", None), skipped=unread)
+    schema = workspace_schema(ws_storage(ctx), skipped=unread)
     if schema is None:
         why = unread[0]["error"] if unread else "the workspace has no storage"
         raise HTTPException(status_code=400,
@@ -92,7 +92,7 @@ def replica_model(ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
     # The workspace schema says which type of a categorical node is its own
     # attribute class and which is the category it holds.
     unread: list = []
-    schema = workspace_schema(getattr(ctx, "storage", None), skipped=unread)
+    schema = workspace_schema(ws_storage(ctx), skipped=unread)
     try:
         instances = parse_generated_ttl(f.read_text(encoding="utf-8"), project_uri=project_uri,
                                         ontology=schema)

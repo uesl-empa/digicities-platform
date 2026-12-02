@@ -40,7 +40,9 @@ from backend.collections import (
     workspace_datasets,
 )
 
-from .deps import get_ctx, graph_client
+from backend.collections import definitions
+
+from .deps import get_ctx, graph_client, ws_storage
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["collections"])
 
@@ -155,6 +157,7 @@ def materialize(body: MaterializeRequest,
             iri = materialize_set(client, ctx.id, _iri(body.attribute), dataset)
     except CollectionError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    definitions.record(ws_storage(ctx), client)     # so a reload can work it out again
     return {"collection": iri, "name": _local(iri)}
 
 
@@ -165,4 +168,5 @@ def remove(name: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any
     client = graph_client(ctx)
     row = _collection_by_name(client, name)
     delete_collection(client, str(row["collection"]), ctx.id)
+    definitions.record(ws_storage(ctx), client)     # so a reload does not bring it back
     return {"deleted": name}

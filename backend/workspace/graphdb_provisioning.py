@@ -226,6 +226,42 @@ def _stamp_collections_fingerprint(repo_id: str, fingerprint: str,
         print(f"[graphdb_provisioning] fingerprint stamp on {repo_id} failed: {exc}")
 
 
+def _collections_client(repo_id: str):
+    from backend.graphdb.client import UnifiedGraphDBClient
+    return UnifiedGraphDBClient(token="local", selected_repo=repo_id,
+                                base_url=get_backend().base_url)
+
+
+def _collection_definitions(ctx, repo_id: str) -> list:
+    """What the workspace's collections are made from: the definitions on file
+    and those of the collections the graph holds now. Never raises: a
+    provisioning run must not fail over derived data."""
+    from backend.collections import definitions
+    found = list(definitions.load(ctx.storage))
+    try:
+        found += definitions.from_graph(_collections_client(repo_id))
+    except Exception as exc:  # debt-ok: derived data must never fail provisioning; reported
+        print(f"[graphdb_provisioning] {ctx.id}: collections could not be listed "
+              f"before the reload: {type(exc).__name__}: {exc}")
+    return found
+
+
+def _recompute_collections(ctx, repo_id: str, definitions_found: list) -> None:
+    """Work the collections out again after the graph was reloaded. Never raises."""
+    if not definitions_found:
+        return
+    from backend.collections import definitions
+    try:
+        result = definitions.recompute(_collections_client(repo_id), ctx.id, definitions_found)
+    except Exception as exc:  # debt-ok: derived data must never fail provisioning; reported
+        print(f"[graphdb_provisioning] {ctx.id}: collections not recomputed: "
+              f"{type(exc).__name__}: {exc}")
+        return
+    print(f"[graphdb_provisioning] {ctx.id}: recomputed {len(result['done'])} collection(s)"
+          + "".join(f"; could not recompute {f['attribute']}: {f['error']}"
+                    for f in result["failed"]))
+
+
 def clear_graph(repo_id: str, graph_iri: str, base_url: Optional[str] = None) -> bool:
     """Empty one named graph with ``CLEAR SILENT GRAPH`` (no-op if absent)."""
     backend = get_backend()
@@ -486,16 +522,21 @@ def ensure_workspace_repo(ctx: WorkspaceContext, base_url: Optional[str] = None)
     # (<system_description> links are UI-written, not file-derived, so they
     # are outside the fingerprint — a collection stale by links alone is
     # recomputed from the Collections view.)
+    # When the content DID change (or the dataset is new and holds none), the
+    # collections are worked out again from their definitions: the ones on
+    # file (workspace_meta/collections.json) and the ones the graph still held.
     fingerprint = _replica_fingerprint(ctx, schema_paths)
     previous = _collections_fingerprint(repo_id)
     if previous == fingerprint:
         print(f"[graphdb_provisioning] {ctx.id}: replica unchanged — "
               f"derived <{COLLECTIONS_GRAPH}> preserved")
     else:
+        definitions = _collection_definitions(ctx, repo_id)
         if clear_graph(repo_id, COLLECTIONS_GRAPH):
             print(f"[graphdb_provisioning] {ctx.id}: cleared derived "
                   f"<{COLLECTIONS_GRAPH}> (authored replica changed)")
         _stamp_collections_fingerprint(repo_id, fingerprint)
+        _recompute_collections(ctx, repo_id, definitions)
 
     # Opening/provisioning IS working on the workspace — record it so the
     # landing page's last-updated stamp reflects graph-only sessions too.

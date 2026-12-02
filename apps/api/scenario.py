@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from backend.workspace import WorkspaceContext
 
-from .deps import get_ctx, graph_client, ws_root
+from .deps import get_ctx, graph_client, ws_root, ws_storage
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/scenario", tags=["scenario"])
 
@@ -34,17 +34,9 @@ def _workspace_schema(ctx: WorkspaceContext, warnings: list[str]):
     When it cannot be read the reason goes into ``warnings`` and only the core
     hierarchy is used."""
     from backend.api_submission.materialize import workspace_schema
-    from backend.workspace.storage import WorkspaceStorage
 
-    storage = getattr(ctx, "storage", None)
-    if storage is None:
-        root = ws_root(ctx)
-        if not root.is_dir():
-            warnings.append("workspace storage not found; only the core class hierarchy was used")
-            return None
-        storage = WorkspaceStorage.local(str(root))
     skipped: list = []
-    schema = workspace_schema(storage, skipped=skipped)
+    schema = workspace_schema(ws_storage(ctx), skipped=skipped)
     warnings.extend(f"{e['file']}: {e['error']}; only the core class hierarchy was used"
                     for e in skipped)
     return schema
@@ -200,7 +192,7 @@ def materialized(name: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[st
 
     skipped: list[dict[str, str]] = []
     try:
-        ttl = materialize_against_workspace(getattr(ctx, "storage", None), source, client,
+        ttl = materialize_against_workspace(ws_storage(ctx), source, client,
                                             skipped=skipped)
     except ScenarioMaterializationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -455,16 +447,9 @@ def sync_scenarios(spec: SyncSpec, ctx: WorkspaceContext = Depends(get_ctx)) -> 
     Call after saving a changed service template so its scenarios never go
     stale."""
     from backend.scenario_builder.sync import sync_scenarios_for_service
-    from backend.workspace.storage import WorkspaceStorage
 
     file, _template = _resolve_service_template(ctx, spec.service)
-    storage = getattr(ctx, "storage", None)
-    if storage is None:
-        root = ws_root(ctx)
-        if not root.is_dir():
-            raise HTTPException(status_code=404, detail="workspace storage not found")
-        storage = WorkspaceStorage.local(str(root))
-    return sync_scenarios_for_service(storage, graph_client(ctx), f"services/{file}")
+    return sync_scenarios_for_service(ws_storage(ctx), graph_client(ctx), f"services/{file}")
 
 
 def _wants_full_emitter(spec: ScenarioSpec) -> bool:

@@ -210,17 +210,9 @@ class Stack:
         self.triplestore, self.service, self.model = triplestore, service, model
 
 
-# The second layout fails today: the API routers read `USECASES_DIR/<id>` while
-# the registry, the storage and provisioning read the workspace's own folder
-# (`apps/api/deps.ws_root` ignores `ctx.storage`). Nearly every test fails in
-# it; the few that touch only one side pass, so the mark is not strict. Remove
-# the mark when the routers go through the storage: every test must then pass
-# in both layouts.
-LAYOUTS = [
-    "in_usecases",
-    pytest.param("elsewhere", marks=pytest.mark.xfail(
-        strict=False, reason="API routers read USECASES_DIR/<id>, not the workspace's storage")),
-]
+# Where the workspace's files are must make no difference to the user: every
+# test that takes `stack` runs for both layouts.
+LAYOUTS = ["in_usecases", "elsewhere"]
 
 
 def _run_stack(layout: str, tmp_path, empty: bool):

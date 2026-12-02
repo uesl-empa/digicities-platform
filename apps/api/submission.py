@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from backend.workspace import WorkspaceContext
 
-from .deps import get_ctx, graph_client, ws_root
+from .deps import get_ctx, graph_client, ws_root, ws_storage
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/submission", tags=["submission"])
 
@@ -116,7 +116,7 @@ def convert(req: ConvertReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[s
         from backend.collections import ensure_template_aggregates
         ensure_template_aggregates(client, ctx.id, template, problems=derived_problems)
     skipped_files: list[dict[str, str]] = []
-    storage = getattr(ctx, "storage", None)
+    storage = ws_storage(ctx)
     schema = workspace_schema(storage, skipped=skipped_files)
     from backend.graphdb.queries.scenarios import ScenarioMaterializationError
     try:

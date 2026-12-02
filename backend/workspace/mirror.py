@@ -77,9 +77,35 @@ def enabled(ctx: WorkspaceContext) -> bool:
 
 
 def local_root(ctx: WorkspaceContext) -> Path:
-    """The server-local working copy for ``ctx`` — the same path ``ws_root``
-    serves, spelled here so backend code needs no apps.api import."""
-    return Path(os.getenv("USECASES_DIR", "/app/data/usecases")) / ctx.id
+    """The folder on this machine that holds ``ctx``'s files. THE one rule;
+    every reader and writer of workspace files as local files uses it.
+
+    A workspace stored on this machine: its own folder, wherever the registry
+    says it is (under ``USECASES_DIR``, the bundled demo's folder, a folder
+    named in the registry file). A workspace stored remotely (NextCloud): its
+    working copy, ``USECASES_DIR/<id>``, which :func:`pull` and :func:`push`
+    keep in step with the remote store.
+
+    So for a local workspace this folder and ``ctx.storage`` are the same
+    files, always: code that reads one and code that reads the other cannot
+    see two different workspaces."""
+    storage = getattr(ctx, "storage", None)
+    if storage is not None and getattr(storage, "protocol", "file") == "file":
+        return Path(storage.root)
+    from .registry import _usecases_dir
+    return _usecases_dir() / ctx.id
+
+
+def local_storage(ctx: WorkspaceContext):
+    """A storage over :func:`local_root`: the workspace's files as local files.
+    For a local workspace this is its own storage. Request handlers and the
+    agent read and write through it; :func:`push` then publishes what changed,
+    so nothing reads the remote store while a local write is still unpublished."""
+    storage = getattr(ctx, "storage", None)
+    if storage is not None and getattr(storage, "protocol", "file") == "file":
+        return storage
+    from .storage import WorkspaceStorage
+    return WorkspaceStorage.local(str(local_root(ctx)))
 
 
 def _excluded(rel: str) -> bool:

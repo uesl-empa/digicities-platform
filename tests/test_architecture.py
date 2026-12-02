@@ -130,3 +130,20 @@ def test_api_imports_without_streamlit():
         "importing apps.api.main pulled in streamlit (or failed outright):\n"
         f"{proc.stderr}"
     )
+
+
+def test_library_code_does_not_load_a_dotenv_file():
+    """The process that runs the platform gives it its settings. A library
+    module that loads a `.env` when imported changes the environment of
+    whatever imported it, at a moment nobody chose: under test it switched
+    login on and pointed the suite at a developer's database."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    found = [p.relative_to(root).as_posix()
+             for d in ("backend", "apps/api")
+             for p in (root / d).rglob("*.py")
+             if "__pycache__" not in p.parts
+             and re.search(r"\bload_dotenv\s*\(", p.read_text(encoding="utf-8", errors="ignore"))]
+    assert found == []

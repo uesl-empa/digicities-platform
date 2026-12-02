@@ -152,3 +152,46 @@ def test_a_service_nobody_named_has_no_address_and_cannot_be_submitted_to(onboar
     assert r.status_code == 400, r.text
     assert "No service address is set" in r.json()["detail"]
     assert onboarded.service.received == []
+
+
+# ── the tracked rebuild command ──────────────────────────────────────────────
+def _script(repo_root, name):
+    import importlib.util
+    import sys
+
+    sys.path.insert(0, str(repo_root / "scripts"))
+    spec = importlib.util.spec_from_file_location(name, repo_root / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_rebuild_command_builds_keeps_and_replaces_a_workspace(fresh, tmp_path, repo_root):
+    rebuild = _script(repo_root, "rebuild_test_workspaces")
+    smoke = _script(repo_root, "smoke_check")
+    folder = tmp_path / "07-pump-stations"
+    folder.mkdir()
+    (folder / "stations.csv").write_text(STATIONS_CSV, encoding="utf-8")
+    (folder / "onboarding_guide.md").write_text(GUIDE, encoding="utf-8")
+    ws_id = rebuild.workspace_id(folder.name)
+    assert ws_id == "workspace_uc07_pump_stations"
+    api = smoke.Api("http://testserver", request=fresh.client.request)
+    base = f"/api/workspaces/{ws_id}"
+
+    fresh.model.queue(MAPPING)
+    assert rebuild.rebuild(api, folder, ws_id) == {"workspace": ws_id, "status": "built",
+                                                    "detail": ""}
+    types = fresh.client.get(f"{base}/components?all_levels=false").json()
+    assert [(t["type"].rsplit("#", 1)[-1], t["count"]) for t in types] == [("PumpStation", 3)]
+    # the chat that built it is the one left, at the step a user would be at
+    chats = fresh.client.get(f"{base}/agent/chats").json()
+    assert len(chats) == 1
+    opened = fresh.client.post(f"{base}/agent/session", json={"chat_id": chats[0]["id"]}).json()
+    assert opened["stage"] == "built"
+
+    assert rebuild.rebuild(api, folder, ws_id)["status"] == "kept"     # no model call queued
+
+    fresh.model.queue(MAPPING)
+    assert rebuild.rebuild(api, folder, ws_id, replace=True)["status"] == "built"
+    assert len(fresh.client.get(f"{base}/agent/chats").json()) == 1
+    assert smoke.check_workspace(api, ws_id, submit=False)["fail"] == []

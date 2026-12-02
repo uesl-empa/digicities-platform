@@ -1,51 +1,36 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
-"""Storage-parity gate (phase 0 of the NextCloud-default-storage plan).
+"""Where a workspace's files are is decided in one place.
 
-The cloud deployment keeps a LOCAL working copy of each workspace on the
-server and mirrors it to NextCloud at defined read/write boundaries
-(``backend/workspace/mirror.py``, phase 2). That only works if workspace
-paths are derived in a small, known set of places — every module that invents
-its own path from ``USECASES_DIR`` or calls ``ws_root`` directly is a place
-the mirror layer must wrap, and a NEW one added casually is a silent hole in
-the cloud deployment.
+``backend.workspace.mirror.local_root`` is the rule: a workspace stored on this
+machine is read and written in its own folder, wherever the registry says that
+is; a workspace stored remotely (NextCloud) in its working copy under
+``USECASES_DIR``, which the mirror keeps in step with the remote store. The
+API's ``ws_root`` and ``ws_storage`` are that rule and nothing else.
 
-So this gate FREEZES the current inventory. It does not fail today's code —
-all existing functionality is exactly as it was — it fails the build when a
-new file starts deriving workspace paths outside the sanctioned seams, forcing
-the author to either route through the storage/mirror layer or consciously
-extend the allowlist here (and thereby the phase-2 work list).
+Before there was one rule, the API read ``USECASES_DIR/<id>`` while the
+registry, the storage and provisioning read the workspace's own folder: a
+workspace registered anywhere else (the bundled demo) showed different files
+on different pages.
+
+The gates below keep it one rule: no new file may work out a workspace folder
+from ``USECASES_DIR`` itself, and no API module may reach for the context's
+storage directly.
 """
 from __future__ import annotations
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# ── inventory as of 2026-09-09 (phase-0 audit) ────────────────────────────────
-# apps/api modules calling ws_root() — each is a pull/push boundary for the
-# mirror layer. Anything new must go through the mirror instead.
-WS_ROOT_CALLERS = {
-    "apps/api/agent.py",
-    "apps/api/data_products.py",
-    "apps/api/deps.py",            # the definition itself
-    "apps/api/files.py",
-    "apps/api/main.py",
-    "apps/api/registry_cache.py",
-    "apps/api/replica.py",
-    "apps/api/scenario.py",
-    "apps/api/service.py",
-    "apps/api/submission.py",
-}
-
-# Files allowed to read USECASES_DIR / the literal default usecases path.
-# These ARE the storage seams (workspace paths module, registry, creation,
-# seeding) plus two legacy local-mode fallbacks.
+# Files that may name USECASES_DIR: the rule itself, the registry that
+# discovers workspaces there, creation, host-path display, seeding, and two
+# command-line fallbacks that run without a workspace context.
 USECASES_DERIVERS = {
-    "apps/api/deps.py",
-    "backend/workspace/mirror.py",   # local_root: THE sanctioned mirror seam
+    "backend/workspace/mirror.py",
     "backend/workspace/paths.py",
     "backend/workspace/creation.py",
     "backend/workspace/registry.py",
@@ -69,20 +54,58 @@ def _rel(p: Path) -> str:
     return p.relative_to(REPO_ROOT).as_posix()
 
 
-def test_ws_root_callers_are_frozen():
-    pattern = re.compile(r"\bws_root\s*\(")
-    found = {_rel(p) for p in _source_files()
-             if pattern.search(p.read_text(encoding="utf-8", errors="ignore"))}
-    new = found - WS_ROOT_CALLERS
-    gone = WS_ROOT_CALLERS - found
-    assert not new, (
-        f"NEW ws_root caller(s): {sorted(new)}. Workspace paths must flow "
-        "through the storage/mirror seam (see the NextCloud-default-storage "
-        "plan) — do not derive them ad hoc. If this is a deliberate new "
-        "boundary, add it to WS_ROOT_CALLERS *and* to the mirror work list.")
-    assert not gone, (
-        f"{sorted(gone)} no longer call ws_root — great; shrink the allowlist "
-        "so the gate stays tight.")
+def _ctx(storage):
+    return SimpleNamespace(id="a-workspace", storage=storage)
+
+
+def test_a_local_workspace_is_read_in_its_own_folder_wherever_that_is(tmp_path, monkeypatch):
+    from backend.workspace import WorkspaceStorage, mirror
+
+    monkeypatch.setenv("USECASES_DIR", str(tmp_path / "usecases"))
+    own = tmp_path / "somewhere" / "else"
+    own.mkdir(parents=True)
+    ctx = _ctx(WorkspaceStorage.local(str(own)))
+
+    assert mirror.local_root(ctx) == own
+    assert mirror.local_storage(ctx) is ctx.storage
+
+
+def test_a_remote_workspace_is_read_in_its_working_copy(tmp_path, monkeypatch):
+    from backend.workspace import mirror
+
+    monkeypatch.setenv("USECASES_DIR", str(tmp_path / "usecases"))
+    ctx = _ctx(SimpleNamespace(protocol="webdav", root="remote/a-workspace"))
+
+    assert mirror.local_root(ctx) == tmp_path / "usecases" / "a-workspace"
+    local = mirror.local_storage(ctx)
+    assert local.protocol == "file"
+    assert Path(local.root) == tmp_path / "usecases" / "a-workspace"
+
+
+def test_the_api_reads_and_writes_through_the_one_rule(tmp_path, monkeypatch):
+    from apps.api import deps
+    from backend.workspace import WorkspaceStorage, mirror
+
+    monkeypatch.setenv("USECASES_DIR", str(tmp_path / "usecases"))
+    own = tmp_path / "registered"
+    own.mkdir()
+    ctx = _ctx(WorkspaceStorage.local(str(own)))
+
+    assert deps.ws_root(ctx) == mirror.local_root(ctx) == own
+    assert deps.ws_storage(ctx) is mirror.local_storage(ctx)
+
+
+def test_no_api_module_reaches_for_the_storage_itself():
+    """A router that reads `ctx.storage` reads the remote store on a NextCloud
+    workspace while the others read the working copy. `ws_storage(ctx)` is the
+    way. (main.py and registry_cache.py only ask how a workspace is stored, to
+    label it.)"""
+    pattern = re.compile(r"ctx\.storage|getattr\(\s*ctx\s*,\s*[\"']storage[\"']")
+    labelled = {"apps/api/main.py", "apps/api/registry_cache.py"}
+    found = {_rel(p) for p in (REPO_ROOT / "apps" / "api").rglob("*.py")
+             if "__pycache__" not in p.parts
+             and pattern.search(p.read_text(encoding="utf-8", errors="ignore"))}
+    assert found <= labelled, sorted(found - labelled)
 
 
 def test_usecases_dir_derivations_are_frozen():
@@ -93,8 +116,7 @@ def test_usecases_dir_derivations_are_frozen():
     gone = USECASES_DERIVERS - found
     assert not new, (
         f"NEW USECASES_DIR derivation(s): {sorted(new)}. The local workspace "
-        "root is spelled out in the storage seams only — import from "
-        "backend.workspace.paths / apps.api.deps instead. If deliberate, "
-        "extend USECASES_DERIVERS and the mirror work list.")
+        "folder is decided by backend.workspace.mirror.local_root (the API's "
+        "ws_root / ws_storage): use that.")
     assert not gone, (
         f"{sorted(gone)} no longer touch USECASES_DIR — shrink the allowlist.")

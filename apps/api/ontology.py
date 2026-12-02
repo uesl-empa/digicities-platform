@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from backend.ontology_manager.functions.attribute_ops import OM_TYPE_KIND
 from backend.workspace import WorkspaceContext
 
-from .deps import get_ctx, graph_client
+from .deps import get_ctx, graph_client, ws_storage
 
 router = APIRouter(prefix="/api/workspaces/{workspace_id}/ontology", tags=["ontology"])
 
@@ -73,7 +73,7 @@ def _apply(ok: bool, message: str) -> dict[str, str]:
 def _funcs(ctx: WorkspaceContext):
     from backend.ontology_manager import OntologyFunctions
     return OntologyFunctions(
-        storage=getattr(ctx, "storage", None),
+        storage=ws_storage(ctx),
         workspace_id=ctx.id,
         graphdb_client=graph_client(ctx),
     )

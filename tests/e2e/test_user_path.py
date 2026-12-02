@@ -171,3 +171,28 @@ def test_the_smoke_check_passes_on_a_healthy_workspace_and_leaves_no_chat(client
     # the service saw the connection test and exactly one scenario
     assert len([p for p in stack.service.received if p.get("scenario_data")]) == 1
     assert client.get(f"{B}/agent/chats").json() == chats_before
+
+
+def test_collections_are_worked_out_again_when_the_data_changes(client, stack):
+    """A collection is derived from the data. When the data is rebuilt, it must
+    come back from its definition, not disappear."""
+    for existing in client.get(f"{B}/collections").json():
+        assert client.delete(f"{B}/collections/{existing['name']}").status_code == 200
+    options = client.get(f"{B}/collections/options").json()
+    attribute = next(iter(options["attribute_types"][0].values()))
+    assert client.post(f"{B}/collections", json={"attribute": attribute}).status_code == 201
+    made = [c["name"] for c in client.get(f"{B}/collections").json()]
+    assert len(made) == 1
+
+    # the data changes, as a rebuild of the workspace would change it
+    replica = next((stack.root / "ingestion" / "output").glob("*.ttl"))
+    replica.write_text(replica.read_text(encoding="utf-8") + "\n# rebuilt\n", encoding="utf-8")
+    assert client.post(f"{B}/provision").status_code == 200
+
+    assert [c["name"] for c in client.get(f"{B}/collections").json()] == made
+
+    # and a deleted collection stays deleted across the next change
+    assert client.delete(f"{B}/collections/{made[0]}").status_code == 200
+    replica.write_text(replica.read_text(encoding="utf-8") + "# rebuilt again\n", encoding="utf-8")
+    assert client.post(f"{B}/provision").status_code == 200
+    assert client.get(f"{B}/collections").json() == []

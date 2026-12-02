@@ -156,6 +156,12 @@ Thumbs.db
 # Runtime artifacts written into bundled workspaces (submission results, query
 # scratch, ontology exports) — not part of the shipped demo.
 demo_workspaces/*/results/
+# The bundled demo is used in place, so what a running installation writes into
+# it (chats, exports, the activity stamp) is not part of the repository.
+demo_workspaces/*/workspace_meta/.last_activity
+demo_workspaces/*/workspace_meta/onboarding_chats/
+demo_workspaces/*/ontology/exports/
+demo_workspaces/*/ontology/temp/
 
 # Local scratch/test workspaces created while exercising the UI — not shipped.
 demo_workspaces/empa-campus-test/

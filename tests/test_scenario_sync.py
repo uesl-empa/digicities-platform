@@ -324,3 +324,4 @@ def test_unknown_types_never_prune(storage, monkeypatch, types, failures, reason
     assert entry["action"] == "skipped" and reason in entry["detail"]
     assert storage.read_text(rel) == before
     assert not storage.glob("scenarios/_archive/*.ttl")
+

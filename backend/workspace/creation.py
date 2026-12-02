@@ -30,9 +30,9 @@ from .context import WorkspaceContext
 from .graphdb_provisioning import ensure_workspace_repo
 from .registry import (
     DEFAULT_REGISTRY,
-    DEFAULT_USECASES_DIR,
     _nc_default_base_url,
     _registry_path,
+    _usecases_dir,
     load_registry,
 )
 from .storage import WorkspaceStorage
@@ -47,8 +47,6 @@ def slugify(name: str) -> str:
     return s.strip("_-")
 
 
-def _usecases_dir() -> Path:
-    return Path(os.environ.get("USECASES_DIR") or DEFAULT_USECASES_DIR)
 
 
 def workspace_id_exists(ws_id: str) -> bool:
