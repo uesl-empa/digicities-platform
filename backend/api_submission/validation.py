@@ -43,6 +43,9 @@ from backend.service_requirements.contract import (
     leaf_reference,
     payload_template,
     refusal_reason,
+    required_when,
+    when_rule_faults,
+    WHEN_ENDS,
 )
 
 
@@ -69,6 +72,93 @@ def _is_unresolved(value: Any, reference: str) -> bool:
     return isinstance(value, str) and value == reference
 
 
+def _block_identity(tpl: Any):
+    """``(class, field)`` of a block's ``uri`` field (``uri: T.URI``), or None.
+    A block that is a bare reference (``template: T.URI``) is ``(T, None)``."""
+    if is_template_leaf(tpl):
+        ref = leaf_reference(tpl)
+        return (ref.owner, None) if ref is not None and ref.identity == "uri" else None
+    if isinstance(tpl, dict):
+        for k, v in tpl.items():
+            ref = leaf_reference(v) if is_template_leaf(v) else None
+            if ref is not None and ref.identity == "uri":
+                return ref.owner, k
+    return None
+
+
+def _record_classes(template: Any, payload: Any) -> tuple:
+    """``({uri: {class of every list it is in}}, {class of every list})``.
+
+    The converter puts in a list of class T every record that IS a T (subclasses
+    included, the ontology decides), so the lists of the payload say what each
+    record is. No URI is read for a class name."""
+    classes: dict = {}
+    listed: set = set()
+
+    def note(tpl, item):
+        ident = _block_identity(tpl)
+        if ident is None:
+            return
+        listed.add(ident[0])
+        uri = item if ident[1] is None else (item.get(ident[1]) if isinstance(item, dict) else None)
+        if isinstance(uri, str):
+            classes.setdefault(uri, set()).add(ident[0])
+
+    def walk(t, p):
+        if is_template_leaf(t) or not isinstance(t, dict):
+            return
+        if is_link_block(t):
+            for item in p if isinstance(p, list) else []:
+                note(t[TEMPLATE_KEY], item)
+                walk(t[TEMPLATE_KEY], item)
+            ident = _block_identity(t[TEMPLATE_KEY])
+            if ident is not None:
+                listed.add(ident[0])
+            return
+        if isinstance(p, list):
+            for item in p:
+                note(t, item)
+                walk(t, item)
+            return
+        for k, sub in t.items():
+            if k not in (LINK_KEY, TEMPLATE_KEY):
+                walk(sub, p.get(k) if isinstance(p, dict) else None)
+
+    walk(template, payload)
+    return classes, listed
+
+
+def _rule_key(ref, rules: dict, listed: set):
+    """The ``required_when`` rule a reference falls under, or None: its own, or
+    its attribute's (``T.A`` covers ``T.A.p``) unless the reference itself is
+    listed optional (a price given as a number needs no series too)."""
+    if ref.text in rules:
+        return ref.text
+    if ref.text in listed:
+        return None
+    return ref.attribute_ref if ref.attribute_ref in rules else None
+
+
+def _given_otherwise(key: str, rec, leaf_t) -> bool:
+    """Whether the record gives the value ``key`` (``T.A``) in another field
+    that reads it: a rule on ``T.A`` asks for the value, as a number or as a
+    series, not for both."""
+    tpl, item = rec if rec else (None, None)
+    if not isinstance(tpl, dict) or not isinstance(item, dict):
+        return False
+    for k, v in tpl.items():
+        if v is leaf_t or not is_template_leaf(v):
+            continue
+        ref = leaf_reference(v)
+        if ref is not None and ref.attribute_ref == key and item.get(k) is not None                 and refusal_reason(item.get(k)) is None:
+            return True
+    return False
+
+
+def _says(cond: dict) -> str:
+    return " and ".join(f"whose {end} is a {' or '.join(cls)}" for end, cls in cond.items())
+
+
 def validate_payload(payload: Any, template: Any) -> ValidationResult:
     """Validate a converted payload against the service contract.
 
@@ -85,11 +175,45 @@ def validate_payload(payload: Any, template: Any) -> ValidationResult:
         result.warnings.append(
             f"'{REQUIRED_KEY}' is deprecated and has no effect: every reference is "
             "required unless listed under optional_attributes or derived_attributes.")
+    # Values required only of the records with a given class at one end
+    # (``required_when``): the payload's own lists say what each record is.
+    rules = required_when(template)
+    result.errors.extend(f"Registration: {f}" for f in when_rule_faults(template))
+    record_classes, listed = _record_classes(payload_template(template), payload) if rules else ({}, set())
+    for key, cond in rules.items():
+        for cls in sorted({c for cs in cond.values() for c in cs} - listed):
+            result.errors.append(
+                f"Registration: '{key}' is required of records {_says(cond)}, but the "
+                f"registration lists no {cls}, so no record can be told to be one")
+    unchecked: set = set()
 
-    def walk(t: Any, p: Any, path: str) -> None:
+    def applies(key: str, rec, path: str) -> bool:
+        """Whether the rule for ``key`` covers the record ``rec`` = (block, item)."""
+        tpl, item = rec if rec else (None, None)
+        ends = {}
+        for k, v in (tpl.items() if isinstance(tpl, dict) else []):
+            ref = leaf_reference(v) if is_template_leaf(v) else None
+            if ref is not None and ref.flow_end:
+                ends[ref.flow_end] = k
+        for end, classes in rules[key].items():
+            field_name = ends.get(WHEN_ENDS.get(end, ""))
+            if field_name is None:
+                if (key, path) not in unchecked:
+                    unchecked.add((key, path))
+                    result.errors.append(
+                        f"Registration: '{key}' is required of records {_says(rules[key])}, "
+                        f"but the block at {path or 'scenario'} does not ask for the {end}")
+                return False
+            uris = item.get(field_name) if isinstance(item, dict) else None
+            uris = uris if isinstance(uris, list) else [uris]
+            if not any(set(classes) & record_classes.get(u, set()) for u in uris if isinstance(u, str)):
+                return False
+        return True
+
+    def walk(t: Any, p: Any, path: str, rec=None) -> None:
         # A value spec ({ref: T.A, unit: KiloW}) is one field, like a string.
         if is_template_leaf(t):
-            leaf(t, p, path)
+            leaf(t, p, path, rec)
             return
         if isinstance(t, dict):
             # A link node: the converter expands it into a list of components.
@@ -115,7 +239,7 @@ def validate_payload(payload: Any, template: Any) -> ValidationResult:
                         )
                 else:
                     for i, item in enumerate(p):
-                        walk(t[TEMPLATE_KEY], item, f"{path}[{i + 1}]")
+                        walk(t[TEMPLATE_KEY], item, f"{path}[{i + 1}]", (t[TEMPLATE_KEY], item))
                 return
             # An implicit root block (component type keyed, no link:) that the
             # converter expanded into a component list — validate each element
@@ -127,21 +251,28 @@ def validate_payload(payload: Any, template: Any) -> ValidationResult:
                     )
                 else:
                     for i, item in enumerate(p):
-                        walk(t, item, f"{path}[{i + 1}]")
+                        walk(t, item, f"{path}[{i + 1}]", (t, item))
                 return
             # A regular mapping: recurse into each field.
             for k, sub in t.items():
                 if k in (LINK_KEY, TEMPLATE_KEY):
                     continue
                 child = p.get(k) if isinstance(p, dict) else None
-                walk(sub, child, f"{path}.{k}" if path else k)
+                walk(sub, child, f"{path}.{k}" if path else k, rec)
             return
 
-    def leaf(t: Any, p: Any, path: str) -> None:
+    def leaf(t: Any, p: Any, path: str, rec=None) -> None:
         # A leaf. Only references need resolving; literals are constants.
         ref = leaf_reference(t)
         if ref is not None:
-            required = is_required(ref, exempt)
+            key = _rule_key(ref, rules, exempt - set(rules))
+            required = is_required(ref, exempt) or (
+                key is not None and applies(key, rec, path.rsplit("[", 1)[0]))
+            why = f" (required of every record {_says(rules[key])})" if key and required else ""
+            if key is not None and not required and p is None:
+                return              # the rule does not cover this record: nothing asked
+            if key is not None and p is None and _given_otherwise(ref.attribute_ref, rec, t):
+                return              # the value is given in another of its fields (a series, not a number)
             reason = refusal_reason(p)
             if reason is not None:
                 result.missing_fields.append(path)
@@ -150,7 +281,7 @@ def validate_payload(payload: Any, template: Any) -> ValidationResult:
                     f"{path}: {reason}")
             elif p is None:
                 result.missing_fields.append(path)
-                msg = f"{path} ({ref.text}) did not resolve to a value"
+                msg = f"{path} ({ref.text}) did not resolve to a value{why}"
                 (result.errors if required else result.warnings).append(
                     ("Required attribute missing: " if required else "Optional attribute missing: ") + msg
                 )

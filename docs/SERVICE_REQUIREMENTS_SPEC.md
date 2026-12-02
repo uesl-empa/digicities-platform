@@ -114,6 +114,7 @@ top-level-key   = "service_name"          (* MUST, a non-empty string *)
                 | "scenario_data"         (* MUST to produce a payload, a block *)
                 | "optional_attributes"   (* MAY, list of attribute-ref or class *)
                 | "derived_attributes"    (* MAY, list of attribute-ref *)
+                | "required_when"         (* MAY, attribute-ref to end condition, below *)
                 | "required_attributes" ; (* deprecated, ignored: see section 6 *)
 
 block           = mapping of field-name to value ;
@@ -432,6 +433,23 @@ function.
   do not have (a storage case with no generators).
 - `derived_attributes: [T.A, ...]`: values the platform computes at convert time
   (section 6.3), exempt in the same way.
+- `required_when: {T.A: {destination: C}}`: the value is required of every record
+  of a list whose destination (or `source`) is a `C`, and asked of no other record.
+  One list can then hold records that need different values: a flow into a consumer
+  needs a demand, a flow out of an import a price. A list of classes means any of
+  them; naming both ends means both must match. Which class a record at an end is
+  comes from the payload's own lists (the converter puts every `C`, subclasses
+  included, in a list of `C`), so the contract must list `C` and the block must ask
+  for that end (`T.hasDestination`); the payload check reports a rule that breaks
+  either. The Scenario Builder's gate treats the value as optional (it keeps every
+  record); payload validation applies the rule per record. Never part of the payload.
+
+```yaml
+# example: fragment
+required_when:
+  EnergyCarrierFlow.SinkUseEquals: {destination: EnergyConsumer}
+  EnergyCarrierFlow.FlowOutEff:    {source: [EnergyConverter, EnergyStorage]}
+```
 
 The lists hold references as written in the contract (`T.A`), never payload field
 names, so two blocks with a field of the same name do not collide. `URI` and `label`
