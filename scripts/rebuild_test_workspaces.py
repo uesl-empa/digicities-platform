@@ -98,6 +98,16 @@ def rebuild(api: "smoke_check.Api", folder: Path, ws_id: str, replace: bool = Fa
     if code != 200:
         return {**out, "detail": f"upload: {code} {smoke_check._short(r)}"}
     turn = r.json()
+    # A folder a converter tool recognises is asked about before any mapping:
+    # use the converter, and leave unstated what the tool's files do not state.
+    for answer in ("yes", "go"):
+        if turn.get("error") or turn.get("stage") == "confirm":
+            break
+        code, r, _ = api.call("POST", base + "/agent/message", timeout=BUILD_TIMEOUT,
+                              json={"session_id": session_id, "text": answer})
+        if code != 200:
+            return {**out, "detail": f"answer {answer}: {code} {smoke_check._short(r)}"}
+        turn = r.json()
     if turn.get("error") or turn.get("stage") != "confirm":
         return {**out, "detail": f"no mapping to confirm (step {turn.get('stage')}): "
                                  f"{turn.get('error') or _last_reply(turn)}"}
