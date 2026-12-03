@@ -23,8 +23,8 @@ from typing import Any, Dict, List, Optional
 import yaml
 
 from backend.service_requirements.contract import (
-    NON_PAYLOAD_KEYS, UNITS_IN_PAYLOAD_KEY, UNITS_KEY, ValueSpec, leaf_reference,
-    parse_link, parse_reference, parse_value_spec, refusal_reason, refused,
+    NON_PAYLOAD_KEYS, UNITS_IN_PAYLOAD_KEY, UNITS_KEY, ValueSpec, is_link_block,
+    leaf_reference, parse_link, parse_reference, parse_value_spec, refusal_reason, refused,
 )
 from backend.unit_conversion import UnitRefused, convert, convert_cost, same_unit
 from backend.units import unit_local_name
@@ -336,7 +336,7 @@ class RobustTTL2YAMLProcessor:
                 return self._value_in_unit(spec, context_component)
 
             # FIRST: Check for link specifications - this is a complete link structure
-            if 'link' in value and 'template' in value:
+            if is_link_block(value):
                 if self.debug:
                     print(f">>> FOUND LINK SPEC: {value.get('link')}")
 
@@ -409,7 +409,7 @@ class RobustTTL2YAMLProcessor:
     def _detect_implicit_component_type(self, template_dict: Dict) -> Optional[str]:
         """Detect if a dict contains implicit references to a component type."""
         # Skip detection if this is a link specification
-        if 'link' in template_dict and 'template' in template_dict:
+        if is_link_block(template_dict):
             return None
 
         for key, value in template_dict.items():
@@ -521,7 +521,7 @@ class RobustTTL2YAMLProcessor:
                     print(f"Processing additional fields: {list(additional_fields.keys())}")
 
                 for field_name, field_value in additional_fields.items():
-                    if isinstance(field_value, dict) and 'link' in field_value and 'template' in field_value:
+                    if is_link_block(field_value):
                         if self.debug:
                             print(f"Found nested link in field '{field_name}': {field_value['link']}")
 
@@ -916,7 +916,7 @@ _NO_COUNTERPART = object()
 
 
 def _is_link_spec(t: Any) -> bool:
-    return isinstance(t, dict) and 'link' in t and 'template' in t
+    return is_link_block(t)
 
 
 def _element_template(t: Any) -> Any:

@@ -35,6 +35,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import yaml
 
 from backend.scenario_builder.semantics import property_matches
+from backend.service_requirements.contract import is_link_block, parse_link
 from backend.service_requirements.models import ComponentEntry
 
 # Dynamic attribute flavor -> the time-series reference predicate its field
@@ -405,15 +406,14 @@ def _parse_template(yaml_content: str):
                 return None
 
             # Check if this is a child component (has 'link' and 'template')
-            if 'link' in value and 'template' in value:
+            if is_link_block(value):
                 # Child component
                 entry.link_pattern = value['link']
 
                 # Extract component type from link pattern (CL.Parent.ComponentType)
-                if entry.link_pattern.startswith('CL.'):
-                    parts = entry.link_pattern.split('.')
-                    if len(parts) >= 3:
-                        entry.component_type = parts[2]
+                ends = parse_link(entry.link_pattern)
+                if ends:
+                    entry.component_type = ends[1]
 
                 # A template that is a reference, not a block, is a field holding a
                 # linked instance (carrier: {link: ..., template: Carrier.URI}).
@@ -542,7 +542,7 @@ def extract_attributes_from_dict(data_dict: Dict, component_type: str,
         # fields into this component's attributes. Recurse only into other nested
         # structures.
         elif isinstance(value, dict):
-            if ('link' in value and 'template' in value) or _is_root_block(value):
+            if is_link_block(value) or _is_root_block(value):
                 continue
             nested_attrs = extract_attributes_from_dict(value, component_type)
             for attr_name, types in nested_attrs.items():
@@ -582,9 +582,9 @@ def _is_component(value: Any) -> bool:
 
 
 def _block_type(block: Dict[str, Any]) -> str:
-    link = block.get('link')
-    if isinstance(link, str) and link.startswith('CL.') and len(link.split('.')) >= 3:
-        return link.split('.')[2]
+    ends = parse_link(block.get('link'))
+    if ends:
+        return ends[1]
     inner = block.get('template') if isinstance(block.get('template'), dict) else block
     for key in ('uri', 'name', 'label'):
         if isinstance(inner.get(key), str) and '.' in inner[key]:

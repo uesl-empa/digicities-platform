@@ -24,6 +24,7 @@ from backend.service_requirements import (
     requirements_ttl,
     service_file_id,
 )
+from backend.service_requirements.contract import parse_link
 from backend.workspace import WorkspaceContext
 
 from .deps import get_ctx, graph_client, ws_root
@@ -295,9 +296,8 @@ def parse(req: ParseReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, 
             "level": e.level,
             "link": e.link_pattern or None,
             # a root reached through a link: the type it is linked from
-            "link_from": (e.link_pattern.split(".")[1]
-                          if e.level == 1 and e.link_pattern.startswith("CL.")
-                          and len(e.link_pattern.split(".")) == 3 else None),
+            "link_from": ((parse_link(e.link_pattern) or (None,))[0]
+                          if e.level == 1 else None),
             "attributes": e.configured_attributes,
         } for e in entries],
     }
