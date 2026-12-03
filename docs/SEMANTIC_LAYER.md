@@ -30,7 +30,7 @@ payload against the service's contract before it is sent:
 - a component link that produced no components is an error.
 
 Where it runs: the REST convert (`POST .../submission/convert`) returns the report with the
-payload; the Streamlit Submit tab skips every scenario that fails and says which; the
+payload; the website marks every scenario that fails as blocked; the
 onboarding agent's payload check holds the contract to the same rules. The REST submit
 (`POST .../submission/submit`) does not re-check the report: it only refuses an empty payload
 (unless the caller passes `force=true`). See [`KNOWN_LIMITATIONS.md`](KNOWN_LIMITATIONS.md).
@@ -126,7 +126,7 @@ Why it matters: it closes the loop. Inputs and outputs live in the same describe
 
 ## P3 - A service / requirements registry and discovery
 
-We already share service definitions through `service_catalog`. Extend that into a
+Service definitions can already be shared as template files (`data/global_services/`). Extend that into a
 proper registry of available models and what each one needs, so a user can ask "what
 can I run on this building?" and the platform can answer, and tell them what is missing.
 A first step is in place: each workspace's service requirements and configuration

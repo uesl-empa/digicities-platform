@@ -39,7 +39,7 @@ Status: planned as SHACL shapes (see [`SEMANTIC_LAYER.md`](SEMANTIC_LAYER.md)).
 
 **The REST submit does not re-check validation.**
 What: `POST .../submission/convert` returns the validation report, but `POST .../submission/submit`
-only refuses an empty payload. The Streamlit Submit tab and the onboarding agent do block on
+only refuses an empty payload. The website and the onboarding agent do block on
 validation errors.
 Impact: a client that ignores the convert report can submit an incomplete payload over REST.
 Since: platform 0.5.0 or earlier.
@@ -102,9 +102,9 @@ Status: open. State the unit in the data.
 ## Scenarios and assumptions
 
 **Sub-scenarios can only change attribute values.**
-What: a scenario cannot add, remove or replace components, and the assumption tools do not
-cover curves, events or data-path attributes. An assumption is not a node of its own in the
-graph.
+What: a scenario cannot add, remove or replace components. An assumption is not a node of
+its own in the graph, and no module applies one for you (the assumption tools went with the
+Streamlit app).
 Impact: "what if we add two turbines" has to be built by hand. A scenario inherits the
 attribute overrides of the scenario it is based on, but not its structure: every scenario
 states its own components and links.
@@ -216,7 +216,7 @@ an old image.
   references, never field names; control lists are no longer sent to the service; free text
   that mentions `.URI` / `.label` is no longer dropped; one reference shape for every reader.
 - A requirement on a class is met by instances of its subclasses everywhere: the Scenario
-  Builder's completeness gate and instance lists, scenario sync and the Assumptions module
+  Builder's completeness gate and instance lists, and scenario sync
   (a requirement on `EnergyConverter` takes a PV system that carries the required attributes).
   Such instances are marked where they are offered: one `*` per subclass level below the
   required class (`PV*`, `RooftopPV**`), with a "subclass of EnergyConverter (N levels)" tooltip.

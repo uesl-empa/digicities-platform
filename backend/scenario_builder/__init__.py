@@ -3,9 +3,8 @@
 
 """Headless scenario-TTL builder.
 
-Backend counterpart to the Streamlit Scenario Builder's ``generate_full_ttl()``
-(``apps/streamlit/components/scenario_builder/scenario_builder_summary.py``),
-with **no ``st.session_state`` dependency** — so agents, scripts and tests can
+Builds a thin scenario from plain arguments, with **no UI session state**,
+so agents, scripts and tests can
 produce a valid scenario TTL headlessly. The onboarding kit's Stage-4 gap.
 
 It emits the same structure the rest of the pipeline consumes:

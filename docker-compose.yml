@@ -40,8 +40,8 @@ services:
   fuseki-init:
     # No-op init container — kept symmetric with the GraphDB stack so that
     # docker compose ps lists the same shape. The actual per-workspace
-    # dataset provisioning is lazy, done by the Streamlit app on workspace
-    # open. This container just waits for fuseki to be healthy then exits.
+    # dataset provisioning is lazy, done by the api when a workspace is
+    # opened. This container just waits for fuseki to be healthy then exits.
     image: curlimages/curl:latest
     container_name: digicities-fuseki-init
     depends_on:
@@ -52,53 +52,16 @@ services:
       - -c
       - >
         echo "==> Fuseki is healthy on http://fuseki:3030 — datasets are
-        provisioned lazily per workspace by the Streamlit app on open."
+        provisioned lazily per workspace by the api on open."
     restart: "no"
 
-  streamlit:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: digicities-streamlit
-    ports:
-      - "8501:8501"
-    env_file:
-      - .env
-    environment:
-      PYTHONPATH: /app
-      INTAKE_MAX_INSTANCES: "${INTAKE_MAX_INSTANCES:-25}"
-      ONTOLOGY_DIR: /app/data/ontology
-      # Triplestore selection. Default 'fuseki' here; override to 'graphdb'
-      # in .env when running with docker-compose.graphdb.yml overlay.
-      TRIPLESTORE_BACKEND: "${TRIPLESTORE_BACKEND:-fuseki}"
-      # SPARQL endpoint base URL. Resolves inside the Docker network — point
-      # at fuseki:3030 by default; graphdb:7200 when using the GraphDB overlay.
-      GRAPHDB_URL: "${GRAPHDB_URL:-http://fuseki:3030}"
-      FUSEKI_URL: "${FUSEKI_URL:-http://fuseki:3030}"
-      # Admin credentials for Fuseki's /$/datasets API. The fuseki container
-      # above runs with ADMIN_PASSWORD=${FUSEKI_ADMIN_PASSWORD:-admin}; Streamlit
-      # has to send the same creds when provisioning per-workspace datasets,
-      # otherwise the admin API 401s and workspaces never get a Fuseki dataset.
-      FUSEKI_ADMIN_USER: "${FUSEKI_ADMIN_USER:-admin}"
-      FUSEKI_ADMIN_PASSWORD: "${FUSEKI_ADMIN_PASSWORD:-admin}"
-      # Endpoint the API submission tab's "Connect" button registers for the
-      # bundled demo energy simulator. Defaults to the compose service name.
-      DEMO_ENERGY_SIMULATOR_URL: "${DEMO_ENERGY_SIMULATOR_URL:-http://demo_energy_simulator:5000/api/energy_simulation}"
-    depends_on:
-      fuseki:
-        condition: service_healthy
-    restart: unless-stopped
-
   api:
-    # REST API (apps/api) — the HTTP seam the React frontend drives. Same
-    # image as streamlit (same deps + backend code); only the entrypoint
-    # differs. The image's ENTRYPOINT is `streamlit run ...`, so it must be
-    # reset here or the uvicorn command would be swallowed as script args.
+    # REST API (apps/api): what the React frontend talks to. The image starts
+    # uvicorn by default; the command is spelled out here so it is in view.
     build:
       context: .
       dockerfile: Dockerfile
     container_name: digicities-api
-    entrypoint: []
     command: ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "8000:8000"
@@ -112,7 +75,12 @@ services:
       GRAPHDB_URL: "${GRAPHDB_URL:-http://fuseki:3030}"
       FUSEKI_URL: "${FUSEKI_URL:-http://fuseki:3030}"
       FUSEKI_ADMIN_USER: "${FUSEKI_ADMIN_USER:-admin}"
+      # Admin credentials for Fuseki's /$/datasets API: the same the fuseki
+      # container runs with, or creating a workspace's dataset is refused (401).
       FUSEKI_ADMIN_PASSWORD: "${FUSEKI_ADMIN_PASSWORD:-admin}"
+      # Where the bundled demo energy simulator answers (the demo workspace's
+      # service registration reads it). Defaults to the compose service name.
+      DEMO_ENERGY_SIMULATOR_URL: "${DEMO_ENERGY_SIMULATOR_URL:-http://demo_energy_simulator:5000/api/energy_simulation}"
       # Workspace files + mounted onboarding-agent module (paths inside the
       # container; the dev override mounts host folders onto them).
       USECASES_DIR: /app/data/usecases

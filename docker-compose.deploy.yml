@@ -19,7 +19,7 @@
 #   - NextCloud runs on Postgres (its own instance + volume), not SQLite;
 #   - trusted_domains self-heal on every container start via a
 #     before-starting hook (the env var alone is only read on FIRST boot);
-#   - the api service gets the storage env too, not just streamlit.
+#   - the api service gets the storage env.
 #
 # The public surface is the `proxy` service ONLY (ports 80/443): Caddy
 # serving the built React frontend and reverse-proxying /api. Every other
@@ -133,20 +133,6 @@ services:
       WORKSPACE_ID: "${LOCAL_WORKSPACE:-workspace_demo}"
     entrypoint: ["/bin/sh", "/init/init.sh"]
     restart: "no"
-
-  # Storage env for BOTH app services (the local overlay only wired
-  # streamlit — the api never learned about NextCloud until now).
-  streamlit:
-    ports: !override
-      - "127.0.0.1:8501:8501"
-    environment:
-      STORAGE_BACKEND: nextcloud
-      NEXTCLOUD_BASE_URL: "http://nextcloud:80"
-      NEXTCLOUD_BASIC_USERNAME: "${NEXTCLOUD_BASIC_USERNAME:?set NEXTCLOUD_BASIC_USERNAME in .env}"
-      NEXTCLOUD_BASIC_PASSWORD: "${NEXTCLOUD_BASIC_PASSWORD:?set NEXTCLOUD_BASIC_PASSWORD in .env}"
-    depends_on:
-      nextcloud:
-        condition: service_healthy
 
   api:
     ports: !override

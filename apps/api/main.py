@@ -2,12 +2,12 @@
 
 The platform's capabilities (provision a workspace's graph, build a replica,
 build a scenario, query the graph, submit to a model) live as plain Python in
-``backend.*`` and today are only reachable in-process from the Streamlit app.
-This service exposes the same functions over HTTP so a separate front-end
+``backend.*``.
+This service exposes those functions over HTTP so a separate front-end
 (``digicities-frontend``, React) can drive them.
 
 Round one deliberately covers only the paths the onboarding agent already
-exercises headlessly — proof the backend runs without Streamlit. Run with::
+exercises headlessly. Run with::
 
     uvicorn apps.api.main:app --reload --port 8000
 
@@ -106,8 +106,7 @@ app = FastAPI(
     title="Digicities API",
     version="0.1.0",
     description=(
-        "HTTP access to the Digicities platform backend: the same functions the "
-        "Streamlit app calls in-process, exposed for the React frontend "
+        "HTTP access to the Digicities platform backend, for the React frontend "
         "(`digicities-frontend`) and any other client.\n\n"
         "Almost every route is scoped to a workspace via "
         "`/api/workspaces/{workspace_id}`; start with **workspaces** to find or "
@@ -310,7 +309,7 @@ def list_workspaces(
     """The workspaces the caller may see (their own + shared + granted).
 
     With no signed-in user (auth off) this is every workspace — unchanged behaviour.
-    ``updated_at`` is the same activity-aware stamp the Streamlit landing page sorts by,
+    ``updated_at`` is the activity-aware stamp the workspace list sorts by,
     read from the background-refreshed cache (not recomputed per request — see
     ``registry_cache``, whose per-workspace disk/network cost made this endpoint slow
     once there were dozens of workspaces).
@@ -481,8 +480,8 @@ def workspace_info(ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
     from backend.workspace import read_workspace_metadata, workspace_last_updated
     from .deps import ws_root
     root = ws_root(ctx)
-    # Same reader the Streamlit landing page uses (backend.workspace.metadata),
-    # so both frontends see identical metadata for a workspace.
+    # The one metadata reader (backend.workspace.metadata), so every caller
+    # sees identical metadata for a workspace.
     meta: dict[str, Any] = read_workspace_metadata(ctx)
     return {
         "name": ctx.name,
@@ -530,12 +529,10 @@ def delete_workspace(drop_dataset: bool = True,
                      user: dict | None = Depends(current_user_optional)) -> dict[str, Any]:
     """Delete a workspace: its files, its triplestore dataset, its registration.
 
-    Wraps ``backend.workspace.delete_workspace`` — the exact call behind the
-    Streamlit landing page's danger zone. Owner, editor or admin only, as for a
+    Wraps ``backend.workspace.delete_workspace``. Owner, editor or admin only, as for a
     clear: seeing a workspace (shared with you) is not leave to delete it.
     Bundled demos are refused (403). ``drop_dataset=false`` keeps the
-    triplestore dataset (mirrors the Streamlit "keep the triplestore dataset"
-    checkbox).
+    triplestore dataset.
     """
     from backend.db import workspaces_repo
     if not ((user and user.get("is_admin"))
@@ -604,8 +601,8 @@ def clear_workspace(body: ClearBody, ctx: WorkspaceContext = Depends(get_ctx),
 def provision(ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
     """Load the workspace's TTL into its graph with RDFS-plus materialisation.
 
-    Wraps ``backend.workspace.ensure_workspace_repo`` — the exact call the
-    Streamlit app makes on workspace open and the agent makes after a build.
+    Wraps ``backend.workspace.ensure_workspace_repo``, the call the agent
+    also makes after a build.
     """
     ok = ensure_workspace_repo(ctx)
     return {"workspace": ctx.id, "provisioned": bool(ok)}

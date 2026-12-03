@@ -3,19 +3,16 @@
 
 """The headless data-product processor + analyzer (``backend.data_products``).
 
-Phase 5 (data-products half) moved ``DataProductProcessor`` out of the
-Streamlit tree and extracted the pure resource-format parsing into
-``backend.data_products.analyzer``. Drives both directly — no Streamlit, no
-session state — against a tmp workspace layout with fixture product folders
+``DataProductProcessor`` and the pure resource-format parsing in
+``backend.data_products.analyzer`` are driven directly, with no UI and no
+session state, against a tmp workspace layout with fixture product folders
 (TTL + CSV/GeoJSON/EPW resources). Pins:
 
 * listing/metadata/processing over WorkspaceStorage for both scopes
   (private = workspace tree, open = local global library);
 * resource loading parsed per format (DataFrame / dict / text);
 * the ``on_status`` seam: silent by default, events when wired;
-* the analyzer's format sniffing/preview/summary helpers;
-* the Streamlit shim subclasses the backend class (Phase 3/4 shim doctrine);
-* the use-case loader's default hook now builds the backend processor.
+* the analyzer's format sniffing/preview/summary helpers.
 
 NextCloud-only fallback paths are not exercised here (service-bound; the
 storage paths above are the local-mode contract).
@@ -263,39 +260,6 @@ def test_resource_payload_tags_formats():
 
 # ---------------------------------------------------------------------- shim
 
-def test_streamlit_shim_subclasses_the_backend_processor():
-    """The old import path serves a subclass; the moved logic is not forked."""
-    from components.data_products.data_loader import (
-        DataProductProcessor as ShimProcessor,
-    )
-
-    assert issubclass(ShimProcessor, DataProductProcessor)
-    assert ShimProcessor.process_data_product \
-        is DataProductProcessor.process_data_product
-    assert ShimProcessor.list_private_folders \
-        is DataProductProcessor.list_private_folders
-    assert ShimProcessor.load_resource_file \
-        is DataProductProcessor.load_resource_file
-
-
-def test_resource_analyzer_shim_delegates_pure_helpers():
-    from components.data_products import resource_analyzer as shim
-
-    assert shim._analyzer is analyzer
 
 
 # ------------------------------------------- use-case loader default wiring
-
-def test_use_case_loader_builds_backend_processor_by_default(
-        ws_tree, global_lib, monkeypatch):
-    """Phase 4a left the processor as an injected hook; after Phase 5 the
-    backend loader wires the backend processor itself (explicit injection
-    still wins — see tests/test_use_case_loader.py)."""
-    from backend.scenario_builder.use_case_loader import NextCloudTTLUseCaseLoader
-
-    monkeypatch.setenv("GLOBAL_DATA_PRODUCTS_DIR", str(global_lib))
-    loader = NextCloudTTLUseCaseLoader(workspace_id="test-ws")
-    assert isinstance(loader.data_processor, DataProductProcessor)
-    # The local global library is reachable headlessly through the default.
-    assert [dp["name"] for dp in loader.get_available_global_data_products()] \
-        == ["SharedWeather"]

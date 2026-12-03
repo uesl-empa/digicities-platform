@@ -6,11 +6,11 @@ Pure Python GraphDB client.
 
 Supports three authentication modes:
   - ``no_auth``     — local dev (AUTH_DISABLED=true); no Authorization header
-  - ``token``       — pre-issued bearer token (Streamlit / Keycloak flow)
+  - ``token``       — pre-issued bearer token (Keycloak flow)
   - ``credentials`` — username/password, exchanges for a token directly
 
-Integrations that need UI-level error handling or token refresh (e.g. the
-Streamlit shell at ``components/graphdb.py``) inject those concerns via the
+Integrations that need UI-level error handling or token refresh inject those
+concerns via the
 ``token_refresher`` callback and the ``_on_query_error`` hook.
 """
 
@@ -81,7 +81,7 @@ class UnifiedGraphDBClient:
     ):
         """
         Args:
-            token: Bearer token for authentication (Streamlit app mode).
+            token: Bearer token for authentication.
                 Pass ``"local"`` or ``""`` to enable no-auth mode.
             selected_repo: Repository name for token auth.
             username: Username for basic auth (legacy mode).
@@ -109,7 +109,7 @@ class UnifiedGraphDBClient:
             self.base_url = base_url or os.getenv("GRAPHDB_URL", "http://localhost:7200")
             self.GraphDB_url = self.base_url
         elif token and selected_repo:
-            # Token-based authentication (Streamlit app)
+            # Token-based authentication
             self.auth_mode = "token"
             self.token = token
             self.selected_repo = selected_repo
@@ -235,7 +235,7 @@ class UnifiedGraphDBClient:
         """
         Hook called when a query fails after all retries.
 
-        Subclasses (e.g. the Streamlit shell) can override this to surface
+        Subclasses can override this to surface
         the error in a UI. The default is a no-op — the error is already
         logged via ``_log_debug``.
         """

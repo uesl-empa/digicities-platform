@@ -12,8 +12,8 @@ which workspace is currently active. It bundles:
 - A `WorkspaceStorage` for file I/O
 - The chosen GraphDB repository name (defaults to the id but can be overridden)
 
-In Streamlit, the active context lives in `st.session_state.workspace_context`
-and is constructed from a workspaces.yaml entry by `WorkspaceRegistry`.
+A context is constructed from a workspaces.yaml entry by `WorkspaceRegistry`;
+the REST API resolves one per request.
 """
 
 from __future__ import annotations

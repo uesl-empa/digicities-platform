@@ -4,7 +4,7 @@
 """
 GraphDB backend package.
 
-Pure Python SPARQL/RDF client for the Digicities platform. No Streamlit
+Pure Python SPARQL/RDF client for the Digicities platform. No UI
 dependency — safe to import from notebooks, CLI tools, or services.
 """
 

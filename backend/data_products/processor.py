@@ -3,23 +3,20 @@
 
 """Headless data-product processor (Phase 5, data-products half).
 
-Moved from ``apps/streamlit/components/data_products/data_loader.py``. A data
+A data
 product is a folder ``NAME/NAME.ttl`` + ``NAME/resources/*``; private products
 live under the workspace's ``private_data_products/``, "open" (global) products
 in a shared library (a local dir, and/or the legacy NextCloud
 ``global/open_data_products`` store).
 
-The Streamlit touches the old class made are now seams, in the Phase 4a style
-(see ``backend.scenario_builder.use_case_loader``):
+What a UI would otherwise supply is passed in explicitly:
 
-* ``st.warning`` / ``st.error`` / ``st.success`` / ``st.code``  ->
-  ``on_status(level, message)`` callback, no-op by default. Levels are
-  ``"warning"``, ``"error"``, ``"success"``, ``"info"`` and ``"code"`` (the
-  Streamlit shim maps them back onto the exact old calls).
-* ``st.session_state['current_workspace']`` / ``['workspace_context']``  ->
-  explicit ``workspace_id`` / ``workspace_storage`` constructor arguments.
-  When no storage is passed the workspace registry is consulted, exactly as
-  the old class did when session state had no context.
+* status messages go to an ``on_status(level, message)`` callback, no-op by
+  default. Levels are ``"warning"``, ``"error"``, ``"success"``, ``"info"``
+  and ``"code"``.
+* the workspace comes from explicit ``workspace_id`` / ``workspace_storage``
+  constructor arguments. When no storage is passed the workspace registry is
+  consulted.
 
 Storage backends, in resolution order per scope:
 
@@ -63,8 +60,7 @@ class DataProductProcessor:
         Args:
             workspace_id: Workspace whose ``private_data_products/`` to read.
             workspace_storage: A ``WorkspaceStorage`` for that workspace. When
-                omitted, the workspace registry is consulted for ``workspace_id``
-                (the Streamlit shim passes the session's context storage instead).
+                omitted, the workspace registry is consulted for ``workspace_id``.
             global_storage: Storage for the open/global product library. When
                 omitted, ``GLOBAL_DATA_PRODUCTS_DIR`` (default
                 ``data/global_open_data_products``) is wrapped if it exists.

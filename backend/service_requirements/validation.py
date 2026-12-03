@@ -122,7 +122,7 @@ def get_validation_suggestions(
     """Actionable next steps derived from a validation report.
 
     ``mappings_loaded`` says whether any component-attribute mappings are
-    available at all (the Streamlit shim reads that from session state).
+    available at all.
     """
     suggestions = []
 

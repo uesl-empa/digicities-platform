@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
-"""Persisting an emitted scenario TTL — headless halves of the Streamlit
-upload buttons (Phase 4b).
+"""Persisting an emitted scenario TTL: save it to the workspace, push it to
+the graph.
 
-The Streamlit shim (``scenario_builder_summary.upload_scenario_to_workspace`` /
-``upload_scenario_to_graph``) resolves the storage handle and graph client from
-session state and renders st.success/st.error; the mechanics live here so the
-REST API and scripts can do the same without a UI.
+The caller supplies the storage handle and the graph client; the mechanics
+live here so the REST API and scripts share them.
 """
 from __future__ import annotations
 

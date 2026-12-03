@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
-"""Workspace file browsing — the storage-parity gap the Streamlit app covers
-implicitly (every tab reads the workspace tree) and the REST surface didn't.
+"""Workspace file browsing: lets a client see the workspace's file tree.
 
 Read-only: directory listings and small-file fetches inside a workspace's
 file root (``deps.ws_root``). Every path is resolved and checked against the

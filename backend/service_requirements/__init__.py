@@ -19,9 +19,7 @@ owns everything about those templates that is not rendering:
 * :mod:`.requirements` — the requirements TTL
   (ComponentAttributeRequirement / ComponentComponentRequirement)
 
-Consumers: the Streamlit shell
-(``apps/streamlit/components/service_requirements_builder.py``, a shim that
-keeps session state and rendering) and the REST API (``apps/api/service.py``).
+Consumer: the REST API (``apps/api/service.py``).
 
 Known consumer-side duplicate: the onboarding agent generates the same kind of
 template on its own in

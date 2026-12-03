@@ -25,16 +25,14 @@ extension, a replica, scenarios, and a service template.
 
 | Path | What's there |
 |---|---|
-| `apps/streamlit/app.py` | The Streamlit UI entry point |
-| `apps/streamlit/components/` | UI modules (Replica Builder, Scenario Builder, Service Requirements Builder, Assumptions, API Submission, …) — thin shells over `backend/` |
-| `apps/api/` | The REST API the React frontend (`digicities-frontend`) and the onboarding agent's chat use; also thin over `backend/` (see `apps/api/README.md`) |
-| `backend/` | Pure-Python core (no Streamlit): `graphdb/` (triplestore client + SPARQL), `triplestore/` (Fuseki/GraphDB backends), `replica_builder/`, `assumptions/`, `api_submission/` (incl. `ttl_converter.py`, the scenario→payload converter), `workspace/` (provisioning, registry) |
+| `apps/api/` | The REST API (FastAPI). The website (React, separate repo `digicities-frontend`) and the onboarding agent's chat use it. Thin routers over `backend/` (see `apps/api/README.md`) |
+| `backend/` | Pure-Python core (no UI or web framework): `graphdb/` (triplestore client + SPARQL), `triplestore/` (Fuseki/GraphDB backends), `replica_builder/`, `scenario_builder/`, `service_requirements/`, `api_submission/` (incl. `ttl_converter.py`, the scenario→payload converter), `workspace/` (provisioning, registry) |
 | `data/ontology/` | The core ontology (`dici_onto_core.ttl`, no domain) and its domain modules (`modules/<name>/`, energy first) used in local mode |
 | `data/global_services/` | Bundled service templates (`demo_energy_simulator.yaml`, `flexibility_optimizer.yaml`) — the canonical shape for a `services/*.yaml` |
 | `demo_workspaces/` | Self-contained example workspace (`energy-simulation`) — copy its structure |
 | `tutorial/` | Jupyter notebooks (01–06 + 09) walking the API against the backend; `09_excel_import.ipynb` is the spreadsheet→replica path |
 | `docs/` | All guides (see below) |
-| `docker-compose.yml` | The default stack: Apache Jena Fuseki (`:3030`) + Streamlit (`:8501`) |
+| `docker-compose.yml` | The default stack: Apache Jena Fuseki (`:3030`), the REST API (`:8000`), Postgres (workspace list) and the demo energy simulator (`:5001`). There is no user interface in this repo: the website is `digicities-frontend` |
 
 ## Key docs
 
@@ -68,7 +66,7 @@ extension, a replica, scenarios, and a service template.
 - The converter reads attribute values from **`qudt:value`** only.
 - Scenario links are `dici_onto:ComponentLink` nodes with `dici_onto:hasInputEntity`
   and `dici_onto:linksInputyEntityTo` (note the odd spelling — match it exactly).
-- **Scenarios are thin.** The Scenario Builder and the Assumptions module write
+- **Scenarios are thin.** The Scenario Builder and the onboarding agent write
   scenarios that *reference* the replica's components and carry only overrides — a
   fresh attribute node with `dici_onto:supersedesAttribute <replica-attr>` plus
   `dici_onto:usedInScenario <scenario>`. Unchanged attributes are never re-emitted;
@@ -147,8 +145,10 @@ Defaults in `.env.example` (which you copy to `.env`): **local storage, Fuseki,
 
 ```bash
 cp .env.example .env             # create your local config (edit per the setup options above)
-docker compose up -d --build     # Fuseki :3030 + Streamlit :8501 (+ demo simulator)
+docker compose up -d --build     # Fuseki :3030 + REST API :8000 (+ Postgres, demo simulator)
 ```
 
-Then open http://localhost:8501. Notebook path: `python tutorial/start_tutorial.py`.
+Then check the API at http://localhost:8000/health (interactive docs at `/docs`). For the
+website, run `npm ci && npm run dev` in a `digicities-frontend` checkout and open
+http://localhost:5173. Notebook path: `python tutorial/start_tutorial.py`.
 Full step-by-step for humans: [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md).

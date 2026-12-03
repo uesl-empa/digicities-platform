@@ -110,6 +110,6 @@ Pick the type that matches the **kind of fact** you're recording, not just the d
 
    Then run the cells beneath. The dropdown picks up your `.xlsx`. The converted `.ttl` writes back to this folder.
 
-   **B. Streamlit UI.** Use `Replica Builder → Excel Import (Legacy)` tab. Drag your workbook into the upload widget. Same `process_excel_to_ttl` function under the hood.
+   **B. Website.** Open the **Replica Builder** module and import your workbook (the API call is `POST /api/workspaces/{id}/replica/import`). Same `process_excel_to_ttl` function under the hood.
 
 The full reference (every header row, every attribute type) is in [`tutorial/09_excel_import.ipynb`](../../tutorial/09_excel_import.ipynb), sections 9.3 and 9.4.

@@ -7,9 +7,7 @@ A service template's ``connection:`` block declares where the service listens
 (transport + connection details). This module is the headless owner of that
 block — ``${VAR:-default}`` expansion, normalization to a canonical dict for
 either transport, payload delivery through the transport layer, and the
-reachability probe. Ported from the Streamlit layer
-(api_submission_module/api_config.py + submission_core.py) so the REST API
-registers and submits exactly like the Streamlit tab does.
+reachability probe. The REST API registers and submits through it.
 """
 from __future__ import annotations
 
@@ -41,8 +39,7 @@ def resolve_connection(conn: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     HTTP → ``{transport, url, method, headers, auth_type, auth_credentials,
     timeout}``; Redis → ``{transport, timeout, redis: {host, port,
     request_stream, result_stream, payload_field, request_id_field,
-    encode_payload_as_json, poll_timeout}}``. Same defaults as the Streamlit
-    registration (``service_api_from_connection``).
+    encode_payload_as_json, poll_timeout}}``.
     """
     conn = conn or {}
     transport = str(conn.get("transport", "http")).lower()
@@ -95,8 +92,7 @@ def describe_endpoint(resolved: Dict[str, Any]) -> str:
 
 
 def submit_via_connection(payload: Dict[str, Any], conn: Optional[Dict[str, Any]]) -> TransportResult:
-    """Deliver ``payload`` per the template's ``connection:`` block —
-    the same dispatch the Streamlit submit tab performs."""
+    """Deliver ``payload`` per the template's ``connection:`` block."""
     resolved = resolve_connection(conn)
     if resolved["transport"] == "redis":
         rc = resolved["redis"]

@@ -6,10 +6,9 @@
 The inverse of the scenario emitters: parse a saved ``scenarios/*.ttl`` back
 into the ``{scenario_name, service_name, components, links}`` shape the
 builder UIs edit, so an existing scenario can be reloaded, changed, and
-rebuilt instead of being view-only. Port of the Streamlit builder's
-``_reconstruct_scenario_from_ttl``, minus the data-product component
-extractor (the builder draft only needs uri/type/label; attributes stay in
-the workspace graph and are re-resolved at validate/build time).
+rebuilt instead of being view-only. The builder draft only needs
+uri/type/label; attributes stay in
+the workspace graph and are re-resolved at validate/build time.
 """
 from __future__ import annotations
 
@@ -66,8 +65,8 @@ def draft_from_ttl(ttl_text: str,
 
     # Components: everything marked usedInScenario that isn't the scenario
     # itself, a ComponentLink node, or an ATTRIBUTE INDIVIDUAL — full-emitter
-    # TTLs mark attribute nodes with usedInScenario too, and the Streamlit
-    # reconstruction had to filter them the same way. An attribute individual
+    # TTLs mark attribute nodes with usedInScenario too, so they are
+    # filtered out here. An attribute individual
     # is typed under dici_onto:Attribute (the emitter always adds its kind
     # class) or is the object of a link under dici_onto:hasAttribute; a
     # TimeSeries resource is typed TimeSeries or hangs off a hasTimeSeries link.

@@ -1,8 +1,8 @@
-"""Digital Replica Explorer endpoints — the same data the Streamlit explorer shows.
+"""Digital Replica Explorer endpoints.
 
-Reuses ``backend.explorer`` (the explorer's data half, Streamlit-free: types,
+Reuses ``backend.explorer`` (the explorer's data half: types,
 per-type instance table, unit formatting, curve parsing, provenance) so the
-React explorer renders exactly what Streamlit did, without reimplementing
+React explorer renders it without reimplementing
 1400 lines of attribute processing in TypeScript.
 """
 from __future__ import annotations

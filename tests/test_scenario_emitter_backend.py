@@ -3,16 +3,11 @@
 
 """The backend scenario emitter, driven by an explicit ScenarioDraft.
 
-Counterpart to ``tests/test_characterize_scenario_emitter.py``: the same
-fixture data, but fed through ``backend.scenario_builder`` with no Streamlit
-session state anywhere — and checked against the SAME golden
-(``tests/goldens/scenario_emitter_full.ttl``). Passing both suites proves the
-Streamlit path (session state -> shim -> emitter) and the headless path
-(ScenarioDraft -> emitter) emit identical scenario graphs.
-
-The fixture dicts are duplicated from the characterization test on purpose:
-that file must stay importable-only-with-streamlit and byte-identical, this
-one must run without streamlit installed.
+Fixture data is fed through ``backend.scenario_builder`` with no UI session
+state anywhere, and checked against a golden
+(``tests/goldens/scenario_emitter_full.ttl``). The golden was first pinned
+through the former Streamlit Scenario Builder, so passing here means the
+headless path (ScenarioDraft -> emitter) still emits the same scenario graph.
 """
 from __future__ import annotations
 
@@ -106,8 +101,8 @@ def _draft() -> ScenarioDraft:
 
 
 def test_backend_emitter_matches_streamlit_golden():
-    """The headless draft path reproduces the exact graph the Streamlit
-    session-state path pinned — same golden, RDF-isomorphic."""
+    """The headless draft path reproduces the pinned golden graph
+    (RDF-isomorphic)."""
     ttl = emitter.generate_full_ttl(_draft())
     assert_ttl_golden(ttl, "scenario_emitter_full.ttl")
 

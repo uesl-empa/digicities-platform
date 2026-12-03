@@ -2,7 +2,7 @@
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
 """backend.api_submission.connection — expansion, normalization, auth mapping
-(ported from the Streamlit registration; these pin the parity)."""
+(these pin the behaviour)."""
 from __future__ import annotations
 
 from backend.api_submission.connection import (

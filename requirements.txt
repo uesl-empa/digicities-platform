@@ -1,14 +1,10 @@
-# Core framework
-streamlit>=1.28.0
-
 # Data
 pandas>=2.0.0
 numpy>=1.24.0
 openpyxl>=3.1.0     # Excel read/write via pandas
 
-# HTTP / env config
+# HTTP
 requests==2.32.3
-python-dotenv==1.1.1
 
 # RDF / knowledge graph
 rdflib>=6.0.0
@@ -18,10 +14,7 @@ rdflib>=6.0.0
 owlrl>=6.0.2
 
 # Visualisation
-matplotlib==3.9.2
 plotly>=5.0.0
-folium==0.20.0
-streamlit-folium==0.25.0
 
 # Workspace storage abstraction (filesystem + WebDAV/NextCloud + S3/GCS/...)
 fsspec>=2024.1.0

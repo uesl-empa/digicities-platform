@@ -3,9 +3,8 @@
 
 """Workspace metadata — the one reader for ``workspace_meta/metadata.json``.
 
-Both frontends (Streamlit's landing page / sidebar and the REST API's
-``workspace_info``) previously read the metadata file with their own copies of
-the same logic. This module is the single implementation.
+This module is the single implementation; the REST API's ``workspace_info``
+reads through it.
 
 Priority:
 

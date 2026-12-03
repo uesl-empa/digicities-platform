@@ -3,8 +3,7 @@
 
 """Collections endpoints — dataset-level statistics over attribute values.
 
-Wraps ``backend.collections`` (the same functions the Streamlit Collections
-module and the Replica Explorer dropdown call): list what is materialized,
+Wraps ``backend.collections``: list what is materialized,
 read one collection's statistics and distribution, build/recompute a Set or
 GroupedSet (grouping by a second attribute's values OR by a linked component
 class — the backend dispatches semantically), and delete one.

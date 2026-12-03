@@ -3,10 +3,8 @@
 
 """Shared test harness.
 
-Single sys.path bootstrap for the whole suite: repo root (for ``backend.*``
-and ``apps.*``) plus ``apps/streamlit`` (the app runs with that directory on
-the path, so its components import each other as ``components.*``).
-Individual test files must not touch sys.path.
+Single sys.path bootstrap for the whole suite: the repo root (for
+``backend.*`` and ``apps.*``). Individual test files must not touch sys.path.
 """
 from __future__ import annotations
 
@@ -14,9 +12,8 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-for _p in (str(REPO_ROOT / "apps" / "streamlit"), str(REPO_ROOT)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import pytest  # noqa: E402
 from rdflib.plugins import sparql as _rdflib_sparql  # noqa: E402
@@ -77,3 +74,13 @@ def _isolate_db(monkeypatch):
     _clear()
     yield
     _clear()
+
+
+@pytest.fixture(autouse=True)
+def _workspace_files_stay_out_of_the_repository(monkeypatch, tmp_path_factory):
+    """A test that names no workspace folder gets a temporary one. Without this
+    the default is `data/usecases` in the repository, and a test that makes the
+    platform write a workspace file leaves it there."""
+    import os
+    if "USECASES_DIR" not in os.environ:
+        monkeypatch.setenv("USECASES_DIR", str(tmp_path_factory.mktemp("usecases")))

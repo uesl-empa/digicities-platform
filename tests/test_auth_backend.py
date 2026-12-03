@@ -3,8 +3,8 @@
 
 """The extracted auth backend (Phase 6) + the optional API auth dependency.
 
-``backend.auth.keycloak`` is the headless home of the OIDC flow the Streamlit
-shell has always run: login-URL construction, code→token exchange, refresh,
+``backend.auth.keycloak`` is the headless home of the OIDC flow:
+login-URL construction, code→token exchange, refresh,
 base64url payload decoding (no signature verification — the existing trust
 model), and the 90 %-of-lifetime expiry math. These tests pin that behaviour
 with canned unsigned JWTs and mocked HTTP.
@@ -138,7 +138,7 @@ def test_validate_token_rejects_expired():
 
 
 def test_validate_token_accepts_missing_exp():
-    # Mirrors the Streamlit flow, which never reads exp; expiry is opt-in.
+    # A token without exp is accepted; expiry is opt-in.
     assert validate_token(make_jwt({"sub": "u-1"}))["sub"] == "u-1"
 
 

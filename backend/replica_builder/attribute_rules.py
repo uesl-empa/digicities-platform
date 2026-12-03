@@ -3,11 +3,8 @@
 
 """Attribute typing / unit / value rules for the Replica Builder editor.
 
-These are the RULES distilled out of the two ~300-line form renderers in
-``components/replica_builder/replica_attribute_manager.py``
-(``render_attribute_type_fields_constrained`` and
-``render_attribute_type_fields_for_edit``). The Streamlit widgets stay in the
-component; what an attribute of a given kind may contain — which units are
+These are the rules an attribute form must follow, with no widgets:
+what an attribute of a given kind may contain — which units are
 offered and which is preselected, which currencies and temporal precisions
 exist, how a ratio unit splits and joins, when a value counts as a file
 reference, and whether a proposed attribute config is complete — lives here,

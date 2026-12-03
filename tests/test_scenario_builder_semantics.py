@@ -95,67 +95,6 @@ def test_reload_skips_attribute_nodes_by_type_not_predicate_name():
     assert draft["components"][0]["type"] == "Pump"
 
 
-def test_thin_override_for_a_kind_named_by_subclass():
-    """attribute_type ElectricityDemandProfile is a dynamic attribute: the
-    override is written with the DynamicAttribute kind class. The old code
-    emitted no override at all for it."""
-    from backend.assumptions.thin_scenario_ttl import _override_lines
-
-    lines = _override_lines("Demand", {
-        "uri": "https://x.org/S/Demand", "original_uri": "https://x.org/B/b1/Demand",
-        "attribute_type": "ElectricityDemandProfile", "value": 3, "unit": "KiloW",
-    }, "https://x.org/S")
-    assert lines and "dici_onto:DynamicAttribute" in lines[0]
-    assert any("qudt:value" in line for line in lines)
-
-
-def test_component_loader_reads_properties_by_iri():
-    pytest.importorskip("streamlit")
-    from components.scenario_builder.graphdb_component_loader import GraphDBComponentLoader
-
-    loader = GraphDBComponentLoader.__new__(GraphDBComponentLoader)
-    attr = "https://x.org/B/b1/Kind"
-    rows = pd.DataFrame([
-        {"attribute": attr, "property": str(DICI.hasLiveTimeSeriesReference), "value": "k.csv"},
-        {"attribute": attr, "property": str(DICI.hasLiveTimeSeries), "value": "https://x.org/ts"},
-        # Spelt like a time series link, but it is no such property.
-        {"attribute": attr, "property": "https://x.org/ext#hasTimeSeriesNote", "value": "n"},
-        {"attribute": attr, "property": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
-         "value": str(DICI.CategoricalAttribute)},
-    ])
-    out = loader._process_attribute_data(rows, None, str(DICI.Detached))
-    assert out["attribute_type"] is AttributeKind.CATEGORICAL
-    assert out["category_value"] == str(DICI.Detached)      # carried by its IRI
-    assert out["category_label"] == "Detached"             # shown by its name
-    assert out["time_series_type"] == "live"
-    assert loader._extract_nested_properties(rows) == {"hasLiveTimeSeries": "https://x.org/ts"}
-
-
-def test_component_loader_kind_precedence():
-    pytest.importorskip("streamlit")
-    from components.scenario_builder import graphdb_component_loader as gcl
-
-    class FakeQueries:
-        @staticmethod
-        def get_attribute_kinds(client):
-            return pd.DataFrame([
-                {"attribute": "a1", "kind": str(DICI.PhysicalAttribute)},
-                {"attribute": "a1", "kind": str(DICI.DynamicAttribute)},
-                {"attribute": "a2", "kind": str(URIRef(DICI.TurbineAttribute))},
-            ])
-
-    loader = gcl.GraphDBComponentLoader.__new__(gcl.GraphDBComponentLoader)
-    loader.client = object()
-    loader._attr_kind_cache = None
-    real = gcl.gdb_queries
-    gcl.gdb_queries = FakeQueries
-    try:
-        kinds = loader._get_attribute_kind_map()
-    finally:
-        gcl.gdb_queries = real
-    assert kinds == {"a1": AttributeKind.DYNAMIC}
-
-
 def test_reload_takes_types_from_the_graph_never_the_iri():
     """A bare reference has no rdf:type in a thin scenario. Its type comes from
     the workspace graph; without it the type is None and a warning says so.

@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
-"""The full scenario-TTL emitter, headless (Phase 4b of the backend/UI split).
+"""The full scenario-TTL emitter, headless.
 
-Moved verbatim from
-``apps/streamlit/components/scenario_builder/scenario_builder_summary.py``:
-the transformation logic is unchanged — only the inputs moved from
-``st.session_state`` reads to an explicit :class:`~backend.scenario_builder.draft.ScenarioDraft`
-(for :func:`generate_full_ttl`) or plain arguments (for the helpers, which
-already took their data explicitly). The Streamlit module remains as a shim
-that adapts session state onto these functions.
+Its input is an explicit :class:`~backend.scenario_builder.draft.ScenarioDraft`
+(for :func:`generate_full_ttl`) or plain arguments (for the helpers). It was
+moved verbatim out of the former Streamlit Scenario Builder, which is why some
+old behaviour is kept on purpose.
 
-Pinned behavior (see ``tests/test_characterize_scenario_emitter.py`` and the
+Pinned behavior (see ``tests/test_scenario_emitter_backend.py`` and the
 golden ``tests/goldens/scenario_emitter_full.ttl``) is preserved on purpose,
 including the quirks:
 
@@ -26,11 +23,9 @@ NumberOfFloors 0) dropped its component from the scenario and converted the
 payload hollow — the wind-forecasting empty-payload failure. The filter now
 treats only None/empty as missing (see ``_requirement_absent``).
 
-Also moved here: ``resolve_nested_attribute_requirement`` (previously in
-``components/scenario_builder/scenario_builder_components.py``; that module
-now re-imports it from here). It is pure dict resolution and both the emitter
-and the component browser depend on it, so it must be one function, not two
-copies. Requirement names resolve by the IRIs they name (identity, or the
+Also here: ``resolve_nested_attribute_requirement``. It is pure dict
+resolution and both the emitter and the component browser depend on it, so
+it must be one function, not two copies. Requirement names resolve by the IRIs they name (identity, or the
 property hierarchy for a nested property), never by spelling variants.
 
 Two seam changes, both behavior-neutral for the characterized paths:
@@ -520,9 +515,8 @@ def _attribute_predicate(view, component_type, attr_name) -> str:
 def generate_full_ttl(draft: ScenarioDraft, schema=None) -> str:
     """Generate complete TTL with enhanced workspace context and FIXED nested attribute handling.
 
-    Headless port of the Streamlit ``generate_full_ttl()``: every
-    ``st.session_state`` read became a :class:`ScenarioDraft` field, the
-    transformation is otherwise verbatim.
+    Every input is a :class:`ScenarioDraft` field; nothing is read from UI
+    session state.
     """
     scenario_name = draft.scenario_name
 

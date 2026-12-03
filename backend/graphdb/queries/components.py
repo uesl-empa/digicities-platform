@@ -8,10 +8,9 @@ values. UI-independent: each takes a client and returns a pandas DataFrame
 (empty on error or no results). Graph scoping comes from
 ``backend.graphdb.graphs``.
 
-These consolidate the queries previously embedded in the Streamlit components
-(Digital Replica Explorer, Service Requirements Builder, Scenario Builder
-component loader). The components now call these functions and handle display
-only.
+These are the queries behind the Digital Replica Explorer, the Service
+Requirements Builder and the Scenario Builder's component list. Callers handle
+display only.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 # docker-compose.nextcloud.yml
 # ---------------------------------------------------------------------
 # Overlay that enables the local NextCloud blob storage stack AND points
-# the Streamlit app at it. Merge on top of docker-compose.yml:
+# the api at it. Merge on top of docker-compose.yml:
 #
 #     docker compose \
 #       -f docker-compose.yml \
@@ -66,14 +66,10 @@ services:
     entrypoint: ["/bin/sh", "/init/init.sh"]
     restart: "no"
 
-  # Env overrides on the Streamlit service — these are merged on top of
-  # whatever's already in docker-compose.yml. The result: the Data Viewer,
-  # Ontology Manager, and other modules auto-discover NextCloud without
-  # the user having to edit .env by hand.
-  streamlit:
+  # Env overrides on the api service, merged on top of docker-compose.yml:
+  # workspaces are stored in this NextCloud without editing .env by hand.
+  api:
     environment:
-      PYTHONPATH: /app
-      ONTOLOGY_DIR: /app/data/ontology
       STORAGE_BACKEND: nextcloud
       NEXTCLOUD_BASE_URL: "http://nextcloud:80"
       NEXTCLOUD_BASIC_USERNAME: "${NEXTCLOUD_BASIC_USERNAME:-admin}"

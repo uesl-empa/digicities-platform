@@ -1716,7 +1716,7 @@
     }
   },
   "info": {
-    "description": "HTTP access to the Digicities platform backend: the same functions the Streamlit app calls in-process, exposed for the React frontend (`digicities-frontend`) and any other client.\n\nAlmost every route is scoped to a workspace via `/api/workspaces/{workspace_id}`; start with **workspaces** to find or create one.\n\nAuthentication is off by default (open local mode). With `API_AUTH_ENABLED` set, every route requires an `Authorization: Bearer <token>` header (Keycloak token; see `apps/api/auth.py`).",
+    "description": "HTTP access to the Digicities platform backend, for the React frontend (`digicities-frontend`) and any other client.\n\nAlmost every route is scoped to a workspace via `/api/workspaces/{workspace_id}`; start with **workspaces** to find or create one.\n\nAuthentication is off by default (open local mode). With `API_AUTH_ENABLED` set, every route requires an `Authorization: Bearer <token>` header (Keycloak token; see `apps/api/auth.py`).",
     "title": "Digicities API",
     "version": "0.1.0"
   },
@@ -2019,7 +2019,7 @@
     },
     "/api/workspaces": {
       "get": {
-        "description": "The workspaces the caller may see (their own + shared + granted).\n\nWith no signed-in user (auth off) this is every workspace — unchanged behaviour.\n``updated_at`` is the same activity-aware stamp the Streamlit landing page sorts by,\nread from the background-refreshed cache (not recomputed per request — see\n``registry_cache``, whose per-workspace disk/network cost made this endpoint slow\nonce there were dozens of workspaces).\n\nPass NO ``page``/``page_size`` (the default) to get the plain, full, sorted list —\nthe shape every existing caller (incl. the sidebar workspace switcher) expects.\nPass both to get a ``{items, total, page, page_size}`` page instead — what the\nWorkspaces landing page uses so it doesn't have to hold everyone's workspaces\nin the DOM/state at once.",
+        "description": "The workspaces the caller may see (their own + shared + granted).\n\nWith no signed-in user (auth off) this is every workspace — unchanged behaviour.\n``updated_at`` is the activity-aware stamp the workspace list sorts by,\nread from the background-refreshed cache (not recomputed per request — see\n``registry_cache``, whose per-workspace disk/network cost made this endpoint slow\nonce there were dozens of workspaces).\n\nPass NO ``page``/``page_size`` (the default) to get the plain, full, sorted list —\nthe shape every existing caller (incl. the sidebar workspace switcher) expects.\nPass both to get a ``{items, total, page, page_size}`` page instead — what the\nWorkspaces landing page uses so it doesn't have to hold everyone's workspaces\nin the DOM/state at once.",
         "operationId": "list_workspaces_api_workspaces_get",
         "parameters": [
           {
@@ -2150,7 +2150,7 @@
     },
     "/api/workspaces/{workspace_id}": {
       "delete": {
-        "description": "Delete a workspace: its files, its triplestore dataset, its registration.\n\nWraps ``backend.workspace.delete_workspace`` — the exact call behind the\nStreamlit landing page's danger zone. Owner, editor or admin only, as for a\nclear: seeing a workspace (shared with you) is not leave to delete it.\nBundled demos are refused (403). ``drop_dataset=false`` keeps the\ntriplestore dataset (mirrors the Streamlit \"keep the triplestore dataset\"\ncheckbox).",
+        "description": "Delete a workspace: its files, its triplestore dataset, its registration.\n\nWraps ``backend.workspace.delete_workspace``. Owner, editor or admin only, as for a\nclear: seeing a workspace (shared with you) is not leave to delete it.\nBundled demos are refused (403). ``drop_dataset=false`` keeps the\ntriplestore dataset.",
         "operationId": "delete_workspace_api_workspaces__workspace_id__delete",
         "parameters": [
           {
@@ -5891,7 +5891,7 @@
     },
     "/api/workspaces/{workspace_id}/provision": {
       "post": {
-        "description": "Load the workspace's TTL into its graph with RDFS-plus materialisation.\n\nWraps ``backend.workspace.ensure_workspace_repo`` — the exact call the\nStreamlit app makes on workspace open and the agent makes after a build.",
+        "description": "Load the workspace's TTL into its graph with RDFS-plus materialisation.\n\nWraps ``backend.workspace.ensure_workspace_repo``, the call the agent\nalso makes after a build.",
         "operationId": "provision_api_workspaces__workspace_id__provision_post",
         "parameters": [
           {
@@ -6700,7 +6700,7 @@
     },
     "/api/workspaces/{workspace_id}/scenario/push": {
       "post": {
-        "description": "Append a saved scenario to the <scenarios> named graph, so other\nmodules (Convert tab, explorers) see it without reprovisioning — the\nStreamlit builder's 'upload to graph' button.",
+        "description": "Append a saved scenario to the <scenarios> named graph, so other\nmodules (Convert tab, explorers) see it without reprovisioning.",
         "operationId": "push_api_workspaces__workspace_id__scenario_push_post",
         "parameters": [
           {
@@ -7315,7 +7315,7 @@
     },
     "/api/workspaces/{workspace_id}/service/template": {
       "post": {
-        "description": "Generate the service-template YAML (connection + nested scenario_data).\n\nDelegates to ``backend.service_requirements`` — the same generator the\nStreamlit builder uses. Entries speak in component types by default;\npath-keyed entries (multi-instance structures) and custom field names\nare the Streamlit builder's full model.",
+        "description": "Generate the service-template YAML (connection + nested scenario_data).\n\nDelegates to ``backend.service_requirements``. Entries speak in component\ntypes by default; path-keyed entries (multi-instance structures) and custom\nfield names give the generator's full model.",
         "operationId": "template_api_workspaces__workspace_id__service_template_post",
         "parameters": [
           {
@@ -7429,7 +7429,7 @@
     },
     "/api/workspaces/{workspace_id}/submission/connection": {
       "put": {
-        "description": "Write a connection block back into a service template — the REST\nequivalent of editing a registration in the Streamlit config tab. The rest\nof the template is preserved; the block is stored verbatim (unexpanded),\nso ${VAR:-default} forms keep working across deployments.",
+        "description": "Write a connection block back into a service template (editing a\nservice's registration). The rest\nof the template is preserved; the block is stored verbatim (unexpanded),\nso ${VAR:-default} forms keep working across deployments.",
         "operationId": "put_connection_api_workspaces__workspace_id__submission_connection_put",
         "parameters": [
           {
@@ -7486,7 +7486,7 @@
     },
     "/api/workspaces/{workspace_id}/submission/convert": {
       "post": {
-        "description": "Convert a scenario to the service payload, and validate it the way the\nStreamlit tab does — against the raw (pre-clean) payload, so unresolved\nreferences are reported instead of silently stripped.",
+        "description": "Convert a scenario to the service payload, and validate it against the\nraw (pre-clean) payload, so unresolved references are reported instead of\nsilently stripped.",
         "operationId": "convert_api_workspaces__workspace_id__submission_convert_post",
         "parameters": [
           {
@@ -7701,7 +7701,7 @@
     },
     "/api/workspaces/{workspace_id}/submission/scenarios": {
       "get": {
-        "description": "Saved scenarios with the service each was built for (builtForService),\nso the submit UI can scope scenarios to the selected service the way the\nStreamlit tab does — a scenario built for another service can't be\nsubmitted to the wrong one.",
+        "description": "Saved scenarios with the service each was built for (builtForService),\nso the submit UI can scope scenarios to the selected service: a scenario\nbuilt for another service can't be submitted to the wrong one.",
         "operationId": "scenarios_api_workspaces__workspace_id__submission_scenarios_get",
         "parameters": [
           {
@@ -7751,7 +7751,7 @@
     },
     "/api/workspaces/{workspace_id}/submission/submit": {
       "post": {
-        "description": "Deliver the payload over the template's connection — the same transport\nlayer (HTTP with auth/headers, or Redis streams) the Streamlit tab uses,\nwith ${VAR:-default} expansion. Successful or not, the outcome can be\npersisted under results/<service>/ for the Past Results view.",
+        "description": "Deliver the payload over the template's connection (HTTP with\nauth/headers, or Redis streams), with ${VAR:-default} expansion. Successful or not, the outcome can be\npersisted under results/<service>/ for the Past Results view.",
         "operationId": "submit_api_workspaces__workspace_id__submission_submit_post",
         "parameters": [
           {

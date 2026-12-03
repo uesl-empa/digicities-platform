@@ -7,9 +7,9 @@ A thin scenario references canonical replica components (usedInScenario +
 ComponentLink chains) without carrying their attribute values — the values
 live in the replica (ingestion/output) and, for projected aggregates, in the
 derived collections graph. The converter reads a single TTL document, so a
-thin scenario must be merged with the replica first; Streamlit's Convert tab
-and the onboarding agent both did this in their own layers. This is that
-step behind the backend seam, so the REST convert sees the same full picture.
+thin scenario must be merged with the replica first. This is that
+step behind the backend seam, so the REST convert and the onboarding agent
+see the same full picture.
 """
 from __future__ import annotations
 

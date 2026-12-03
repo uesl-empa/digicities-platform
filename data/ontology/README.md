@@ -1,6 +1,6 @@
 # Ontology workspace
 
-This is the directory the Streamlit **Ontology Manager** reads and writes when it runs in local mode (no NextCloud). The backend resolves it via the `ONTOLOGY_DIR` environment variable, which the Docker container sets to `/app/data/ontology` by default.
+This is the directory the **Ontology Manager** backend reads and writes when it runs in local mode (no NextCloud). The backend resolves it via the `ONTOLOGY_DIR` environment variable, which the Docker container sets to `/app/data/ontology` by default.
 
 ## Layout
 
@@ -22,7 +22,7 @@ data/ontology/
     └── output/              Generated mapping output TTLs.
 ```
 
-`dici_onto_core.ttl`, `modules/` and `imports/qudt_units.txt` are the same files that seed the triplestore container (Fuseki by default, or GraphDB with the opt-in overlay), from `services/graphdb/ontology/`. Treat them as read-only — for schema changes, add an extension under `extensions/` instead of editing the core or a module.
+`dici_onto_core.ttl`, `modules/` and `imports/qudt_units.txt` are the files loaded into every workspace's triplestore dataset (Fuseki by default, or GraphDB with the opt-in overlay). Treat them as read-only — for schema changes, add an extension under `extensions/` instead of editing the core or a module.
 
 A workspace uses the core and the modules its card names (`"ontology_modules"` in `workspace_meta/metadata.json`; no key = every module here). The Ontology Manager checks an extension against that set; a change to the core itself (local mode only) writes `dici_onto_core.ttl` alone.
 

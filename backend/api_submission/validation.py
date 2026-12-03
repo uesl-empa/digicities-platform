@@ -24,8 +24,7 @@ it (or the attribute it reads) under `optional_attributes` or
 both read through ``backend.service_requirements.contract``. A required field
 that does not resolve is a blocking error; an optional one is a warning.
 
-Headless: the Streamlit report renderer (``render_validation``) lives in the
-``components.api_submission_module.validation`` shim, not here.
+Headless: this module returns the report as data and renders nothing.
 """
 
 from dataclasses import dataclass, field

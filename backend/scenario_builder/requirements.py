@@ -6,10 +6,8 @@
 A service template (services/*.yaml) constrains what a scenario needs: which
 component types must be present, which ``CL.Source.Target`` links must exist,
 and which attributes (including dotted ``Base.nestedProp`` paths) each
-component must carry. The Streamlit builder derived these constraints inline
-(apps/streamlit/components/scenario_builder/scenario_builder.py); this module
-is that logic moved behind the backend seam so the REST API — and with it the
-React builder — can drive the same service-constrained flow.
+component must carry. This module derives those constraints, so the REST
+API (and with it the React builder) can drive a service-constrained flow.
 
 What counts as a reference, a link and a required input is defined once in
 ``backend.service_requirements.contract`` (shared with the converter and payload

@@ -1,17 +1,13 @@
 """Onboarding-agent endpoints — drive the agent (a platform plugin) from React.
 
-Uses the agent's headless AgentSession (same conversation code as the Streamlit
-plugin) with a per-session store. Upload a working folder (.zip) to propose a
+Uses the agent's headless AgentSession with a per-session store. Upload a working folder (.zip) to propose a
 mapping, then send messages to walk the decisions, build, and ask the graph.
 """
 from __future__ import annotations
 
 import os
-import shutil
 import sys
-import tempfile
 import uuid
-import zipfile
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
@@ -45,10 +41,8 @@ def _session_cap() -> int:
 
 
 def _dispose(sess: Any) -> None:
-    """Release an evicted session's on-disk footprint (its upload tmp dir)."""
-    tmp = getattr(sess, "_upload_tmp", None)
-    if tmp:
-        shutil.rmtree(tmp, ignore_errors=True)
+    """Release what an evicted or closed session holds on disk."""
+    sess.close()
 
 
 def _put(session_id: str, sess: Any) -> None:
@@ -70,7 +64,7 @@ def forget_workspace(ws_id: str) -> int:
 
 
 def _new_session(ctx: WorkspaceContext):
-    from onboarding_agent.headless import AgentSession
+    from onboarding_agent.api import AgentSession
     from .deps import ws_root
     return AgentSession(
         ctx.id, str(ws_root(ctx)), ctx, ctx.graphdb_repository or ctx.id,
@@ -102,7 +96,7 @@ class StartBody(BaseModel):
 
 @router.get("/models")
 def models() -> list[dict[str, str]]:
-    from onboarding_agent.headless import MODELS
+    from onboarding_agent.api import MODELS
     return MODELS
 
 
@@ -177,7 +171,7 @@ class ModeBody(BaseModel):
 def set_mode(body: ModeBody, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, str]:
     sess = _get(body.session_id, ctx)
     sess.set_mode(body.mode)
-    return {"mode": sess.state.oa_mode}
+    return {"mode": sess.snapshot()["mode"]}
 
 
 class ApiKeyBody(BaseModel):
@@ -194,7 +188,7 @@ def set_api_key(body: ApiKeyBody, ctx: WorkspaceContext = Depends(get_ctx)) -> d
     # module is not always importable (the API's own tests stub it), so its list is
     # asked for and a known one stands in.
     try:
-        from onboarding_agent._llm import key_status
+        from onboarding_agent.api import key_status
         known = tuple(key_status())
     except ImportError:                 # stubbed in this router's own tests
         known = ("anthropic", "mistral", "openai")
@@ -304,7 +298,7 @@ def _propose_or_defer(sess, folder, propose: bool) -> dict[str, Any]:
     keepalive every 15 s instead."""
     if propose:
         return sess.propose(Path(folder))
-    sess._pending_propose = str(folder)
+    sess.defer_propose(folder)
     return {**sess.snapshot(), "pending_propose": True}
 
 
@@ -314,10 +308,9 @@ def propose_stream(session_id: str, ctx: WorkspaceContext = Depends(get_ctx)):
     then ``result`` with the full state and ``done``. 409 when there is nothing
     waiting to be mapped."""
     sess = _get(session_id, ctx)
-    folder = getattr(sess, "_pending_propose", None)
+    folder = sess.take_deferred_propose()
     if not folder:
         raise HTTPException(status_code=409, detail="no uploaded folder is waiting to be mapped")
-    sess._pending_propose = None
 
     def produce():
         yield "result", sess.propose(Path(folder))
@@ -344,42 +337,6 @@ def commands(session_id: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[
     return _get(session_id, ctx).commands()
 
 
-def _continuing(sess) -> bool:
-    """Is this chat in the middle of an onboarding? Its own upload exists (even
-    if a restart wiped the temp dir), or it carries a mapping (a chat restored
-    after a restart). Only then does a new upload ADD to the working folder. A
-    fresh chat on a workspace that was onboarded before starts a fresh folder:
-    nested into the previous onboarding's kept copy, the agent's "replace" would
-    onboard old and new together (and wipe the new upload with the old copy)."""
-    if getattr(sess, "_upload_folder", None):
-        return True
-    st = getattr(sess, "state", None)
-    return bool(getattr(st, "oa_spec", None)) \
-        or getattr(st, "oa_stage", "start") not in ("start", None)
-
-
-def _working_folder(sess) -> str | None:
-    """The folder this chat reads, if it still exists. The upload's temp dir is
-    wiped by a server restart; the agent keeps a copy of the folder inside the
-    workspace and names it (``working_folder``, absent on older agents), so an
-    upload that ADDS a file after a restart lands next to the data it belongs
-    with instead of starting a one-file folder."""
-    if not _continuing(sess):
-        return None
-    existing = getattr(sess, "_upload_folder", None)
-    if existing and Path(existing).is_dir():
-        return existing
-    finder = getattr(sess, "working_folder", None)
-    if callable(finder):
-        try:
-            got = finder()
-        except Exception:
-            got = None
-        if got and Path(got).is_dir():
-            return str(got)
-    return None
-
-
 @router.post("/upload")
 def upload(
     session_id: str = Form(...),
@@ -402,77 +359,9 @@ def upload(
     # frontend sends it only as "false") was filed and never mapped.
     propose = str(propose).strip().lower() not in ("false", "0", "no", "off")  # debt-ok: a form flag's spelling, not ontology
     sess = _get(session_id, ctx)
-    if not file.filename:
-        raise HTTPException(status_code=400, detail="No file was uploaded")
-    name = Path(file.filename).name            # basename only — no path traversal
-    data = file.file.read()
-
-    # ── a .zip → extract (with a zip-slip guard) ────────────────────────────────
-    if name.lower().endswith(".zip"):
-        scratch = Path(tempfile.mkdtemp(prefix="oa-zip-"))
-        zpath = scratch / "upload.zip"
-        zpath.write_bytes(data)
-        root = (scratch / "x").resolve()
-        try:
-            with zipfile.ZipFile(zpath) as z:
-                for m in z.infolist():
-                    # zip-slip guard: no entry may land outside the extract root
-                    target = (root / m.filename).resolve()
-                    if root != target and root not in target.parents:
-                        raise HTTPException(
-                            status_code=400,
-                            detail=f"Zip entry escapes its root: {m.filename!r}")
-                z.extractall(root)
-        except HTTPException:
-            shutil.rmtree(scratch, ignore_errors=True)
-            raise
-        except Exception as exc:
-            shutil.rmtree(scratch, ignore_errors=True)
-            raise HTTPException(status_code=400, detail=f"Bad zip: {exc}") from exc
-        # If the zip had a single top-level folder, descend into it.
-        entries = [p for p in root.iterdir() if not p.name.startswith("__MACOSX")]
-        content = entries[0] if len(entries) == 1 and entries[0].is_dir() else root
-
-        existing = _working_folder(sess)
-        if existing:
-            # ADD MORE DATA: nest this zip under a subfolder of the current working folder so
-            # its files accumulate (the intake reads the folder recursively). Start fresh = New chat.
-            base = Path(name).stem or "added"
-            dest = Path(existing) / base
-            i = 2
-            while dest.exists():
-                dest = Path(existing) / f"{base}-{i}"
-                i += 1
-            shutil.copytree(content, dest)
-            shutil.rmtree(scratch, ignore_errors=True)
-            sess.state.oa_messages.append(("user", f"📦 Added `{name}` to the working folder"))
-            return _propose_or_defer(sess, Path(existing), propose)
-
-        # a fresh working folder (no prior upload in this session)
-        prev = getattr(sess, "_upload_tmp", None)
-        if prev:
-            shutil.rmtree(prev, ignore_errors=True)
-        sess._upload_tmp = str(scratch)
-        sess._upload_folder = str(content)
-        sess.state.oa_messages.append(("user", f"📦 Uploaded `{name}`"))
-        return _propose_or_defer(sess, content, propose)
-
-    # ── a single file added to the current working folder → re-read it ───────────
-    existing = _working_folder(sess)
-    if existing:
-        (Path(existing) / name).write_bytes(data)
-        sess.state.oa_messages.append(("user", f"📎 Added `{name}` to the working folder"))
-        return _propose_or_defer(sess, Path(existing), propose)
-
-    # ── a single file with no prior folder → a one-file working folder ───────────
-    prev = getattr(sess, "_upload_tmp", None)
-    if prev:
-        shutil.rmtree(prev, ignore_errors=True)
-    tmp = Path(tempfile.mkdtemp(prefix="oa-upload-"))
-    sess._upload_tmp = str(tmp)
-    folder = tmp / "x"
-    folder.mkdir()
-    (folder / name).write_bytes(data)
-    sess._upload_folder = str(folder)
-    sess.state.oa_messages.append(("user", f"📄 Uploaded `{name}`"))
+    from onboarding_agent.api import UploadError
+    try:
+        folder = sess.add_upload(file.filename or "", file.file.read())
+    except UploadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _propose_or_defer(sess, folder, propose)

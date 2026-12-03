@@ -147,16 +147,6 @@ def test_an_identity_field_of_a_scenario_subclass_is_the_scenario():
     assert data == {"uri": "urn:scn", "name": "Base", "id": "urn:scn"}
 
 
-def test_the_streamlit_builder_reads_contracts_through_the_backend():
-    import backend.scenario_builder.requirements as new
-    import components.scenario_builder.scenario_builder as old
-
-    for name in ("extract_component_links", "extract_all_required_component_types",
-                 "extract_component_types_from_templates",
-                 "extract_required_attributes_enhanced"):
-        assert getattr(old, name) is getattr(new, name), name
-
-
 def test_the_bundled_demo_is_complete_and_sends_its_categories():
     """Under "required unless optional" the bundled energy-simulation demo must
     still validate. Its categories are written the older way (the node is typed

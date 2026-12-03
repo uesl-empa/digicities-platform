@@ -6,9 +6,8 @@
 Everything the explorer does that is not rendering lives here: fetching
 component types and their instances (via ``backend.graphdb.queries``), turning
 attribute rows into the display table, parsing curve literals, mapping unit and
-currency IRIs to readable strings, and shaping provenance. The Streamlit page
-(``apps/streamlit/components/component_explorer.py``) and the REST API
-(``apps/api``) both consume this package, so it must never import Streamlit.
+currency IRIs to readable strings, and shaping provenance. The REST API
+(``apps/api``) consumes this package, so it must never import a UI framework.
 """
 
 from backend.explorer.uris import (

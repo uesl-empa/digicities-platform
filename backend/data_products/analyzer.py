@@ -3,11 +3,9 @@
 
 """Pure resource-format sniffing and parsing for data-product resources.
 
-Extracted from ``apps/streamlit/components/data_products/resource_analyzer.py``
-(Phase 5, data-products half): everything here is Streamlit-free and returns
-plain data, so both the Streamlit Resources tab and the REST API's
-``GET …/data-products/{name}/resource`` endpoint share one implementation.
-Rendering (plotly charts, st.* layout) stays on the Streamlit side.
+Everything here is free of UI code and returns plain data. The REST API's
+``GET …/data-products/{name}/resource`` endpoint uses it. Rendering is the
+caller's job.
 """
 from __future__ import annotations
 
@@ -15,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-# Display metadata per file type (pure lookup; the Streamlit tab renders it).
+# Display metadata per file type (pure lookup; the caller renders it).
 TYPE_INFO: Dict[str, Dict[str, str]] = {
     'csv': {'emoji': '📊', 'description': 'Tabular data'},
     'geojson': {'emoji': '🗺️', 'description': 'Geographic data'},

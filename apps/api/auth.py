@@ -1,14 +1,13 @@
 """Optional bearer-token authentication for the REST API. OFF by default.
 
-Decision (James): *extract, don't enforce*. Local mode stays open — exactly
-like the Streamlit app under ``AUTH_DISABLED=true`` — so every existing
-deployment and test runs unchanged with no env vars set.
+Decision (James): *extract, don't enforce*. Local mode stays open, so every
+existing deployment and test runs unchanged with no env vars set.
 
 Flipping enforcement on is one step: set ``API_AUTH_ENABLED=1`` (or
 ``true``/``yes``/``on``). From then on every request must carry
 ``Authorization: Bearer <token>`` where the token passes
 ``backend.auth.validate_token`` (locally decodable payload with an unexpired
-``exp`` claim — the same trust model the Streamlit flow uses; see
+``exp`` claim, with no signature check; see
 ``backend/auth/keycloak.py`` before exposing this across a network boundary).
 
 ``require_auth`` is installed as an app-level dependency in ``main.py``. It

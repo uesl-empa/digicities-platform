@@ -7,8 +7,7 @@ not RDF experts - you don't need prior knowledge of ontologies or SPARQL.
 > The two pipelines below - **energy simulation** and the **flexibility optimiser** -
 > are the supported, end-to-end workflows. They are the model for how everything on
 > the platform works: describe buildings as data, build a what-if scenario, hand it
-> to an external model, get results back. Some other modules are still under
-> development (flagged 🚧 in the app); this guide sticks to the working paths.
+> to an external model, get results back. This guide sticks to those working paths.
 
 ---
 
@@ -20,12 +19,13 @@ locations, generators and flows once - as structured, self-describing data - the
 a scenario off to any external model (an energy simulator, a flexibility optimiser,
 your own tool) and get results back. The data lives once; the models plug in.
 
-Under the hood it's a Streamlit app over an RDF triplestore (Apache Jena Fuseki by
-default), but you interact with it through modules in the UI.
+Under the hood it is a REST API over an RDF triplestore (Apache Jena Fuseki by
+default). You work with it through the website (a React app in the separate
+`digicities-frontend` repo), which shows the platform as a set of modules.
 
 ## 2. Quickstart (5 minutes)
 
-Requirements: Docker Desktop.
+Requirements: Docker Desktop, and Node.js for the website.
 
 **1. Clone the repo and create your config:**
 
@@ -52,7 +52,7 @@ USECASES_HOST_PATH=/path/to/my-workspaces
 
 Every template-structured subfolder — one with a `workspace_meta/` folder plus an
 `ontology/extensions/`, `scenarios/`, or `ingestion/output/` dir — is auto-discovered
-and appears in the landing window next to the demo. The folder is mounted
+and appears in the workspace list next to the demo. The folder is mounted
 **read-write** at `/app/data/usecases`, so edits you make in the app write straight
 back to those folders on disk. Because the app runs in Docker it can only see paths
 mounted this way, which is why this is set before `docker compose up`. Skip this step
@@ -64,8 +64,21 @@ to just use the bundled demo.
 docker compose up -d --build
 ```
 
-Open **http://localhost:8501**. Login is disabled for local use, so you land straight
-in the app. The demo workspace is bundled and appears automatically (it shows
+This starts the triplestore (Fuseki, `:3030`), the REST API (`:8000`, interactive docs
+at `http://localhost:8000/docs`), a Postgres database for the workspace list, and the
+demo energy simulator (`:5001`).
+
+**4. Start the website** (a separate repo, cloned next to this one):
+
+```bash
+git clone https://github.com/uesl-empa/digicities-frontend.git
+cd digicities-frontend
+npm ci
+npm run dev
+```
+
+Open **http://localhost:5173**. No login is needed for local use, so you land straight
+on the workspace list. The demo workspace is bundled and appears automatically (it shows
 regardless of `USECASES_HOST_PATH`):
 
 - **Energy Simulation (demo)** - self-contained, no external services needed.
@@ -115,9 +128,8 @@ Guided workflow (the two pipelines use these):
 - **Scenario Builder** - start from a saved scenario, or assemble a new one (pick components, add overrides).
 - **API Data Submission** - register a service, convert a scenario to its payload, submit, and view results.
 
-Archived / under development (not covered here): Query Manager, Data Viewer and Uploader,
-Data Products, Assumptions Module. They're **hidden by default**; tick **"Show archived
-modules"** in the sidebar to reveal them (they're flagged 📦 when shown).
+Also in the website, not covered here: the Onboarding Agent, Collections, the Query
+Manager and the Service Requirements Builder.
 
 ---
 
@@ -126,20 +138,20 @@ modules"** in the sidebar to reveal them (they're flagged 📦 when shown).
 This runs end to end with only the bundled stack - no external accounts, no internet.
 It estimates each building's annual energy demand.
 
-1. **Open the workspace.** In the sidebar, select **Energy Simulation (demo)**.
+1. **Open the workspace.** In the workspace list, open **Energy Simulation (demo)**.
 2. **See the digital replica.** Open **Digital Replica Explorer** - you'll see the sample
    buildings (an MFH, an SFH, an office, ...) with their attributes. This data lives in
    the workspace's knowledge graph; it's what the scenario draws on.
-3. **Connect the service.** Open **API Data Submission → 🔧 API Configuration**. The
-   bundled **`demo_energy_simulator`** service auto-registers (it's declared in the
+3. **Connect the service.** Open **API Data Submission**, tab **API Configuration**. The
+   bundled **`demo_energy_simulator`** service is listed there (it's declared in the
    workspace's service template). Nothing to type.
-4. **Convert a scenario.** Go to **📁 Upload & Convert**, pick service
+4. **Convert a scenario.** Go to the **Convert & Submit** tab, pick service
    `demo_energy_simulator`, pick a scenario (e.g. *Energy Sim - Baseline (MFH)* or the
-   *Heat pump retrofit* what-if), and click **Convert**. This is the semantic step: the
+   *Heat pump retrofit* what-if), and convert it. This is the semantic step: the
    platform walks the scenario in the graph and produces the JSON payload.
-5. **Submit.** Go to **🚀 API Submission** and **Submit**. You get a **results dashboard
-   link** (`http://localhost:5001/...`) - open it to see the annual demand per building.
-   Results are also saved to the workspace.
+5. **Submit.** Submit the converted scenario from the same tab. You get a **results
+   dashboard link** (`http://localhost:5001/...`) - open it to see the annual demand per
+   building. Results are also saved to the workspace and listed under **Past Results**.
 
 That's the whole shape of the platform: replica → scenario → convert → submit → results.
 
@@ -185,7 +197,8 @@ tells you which via `weather_source` (`live`/`static`) and a `weather_detail` no
 
 | Repo | Role |
 |---|---|
-| **digicities-platform** (this repo) | The UI + backend: build replicas/scenarios, convert, submit. The hub. |
+| **digicities-platform** (this repo) | The backend and REST API: build replicas/scenarios, convert, submit. The hub. |
+| **digicities-frontend** | The website (React). It talks to this repo's REST API. |
 | **digicities-ontology** | The shared vocabulary (classes/attributes). Vendored here; edited upstream. |
 | **digicities-usecase-template** | Scaffold for creating your own workspace. |
 | **flexibility-prototype** | The flexibility optimiser's web application and results dashboard, an alternative to the runtime service (Pipeline 2). On `:8001`. |
@@ -196,10 +209,10 @@ pipelines above are the same pattern with a different service behind them.
 ## 8. Troubleshooting
 
 - **Empty workspace list** - the bundled `energy-simulation` demo always ships in the image
-  and should appear; if not, check `docker compose logs streamlit`.
+  and should appear; if not, check `docker compose logs api`.
 - **Fuseki** runs on `:3030` (the default triplestore). GraphDB is an optional overlay; the
   older notebook tutorial (`tutorial/`) still assumes GraphDB and is being updated - use this
-  guide and the UI pipelines instead.
+  guide and the website pipelines instead.
 - **Flexibility submit fails** - the runtime service must be running, with its adapter on
   `:8090` (`flexibility-service/` in the RDP repository). Digicities reaches it via
   `host.docker.internal`.

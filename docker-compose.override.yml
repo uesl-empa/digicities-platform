@@ -3,59 +3,31 @@
 # For production build only: docker compose -f docker-compose.yml up
 
 services:
-  streamlit:
+  api:
+    # Dev mounts: live code, workspaces, and the onboarding agent.
     volumes:
       - .:/app
-      # Mount a directory of workspaces as the workspace parent — every subfolder
-      # appears in the platform's workspace switcher. Defaults to the bundled
-      # ./demo_workspaces (the energy-simulation demo) so a fresh clone shows a
-      # working demo out of the box. (energy-simulation is also always discovered
-      # from the image, independent of this mount.) Point USECASES_HOST_PATH at your
-      # own workspaces directory to use those instead,
-      # e.g. USECASES_HOST_PATH=../my-workspaces.
+      # A directory of workspaces: every subfolder appears in the workspace
+      # list. Defaults to the bundled ./demo_workspaces, so a fresh clone shows
+      # the demo. Point USECASES_HOST_PATH at your own workspaces directory to
+      # use those, e.g. USECASES_HOST_PATH=../my-workspaces.
       - ${USECASES_HOST_PATH:-./demo_workspaces}:/app/data/usecases
-      # Mount external UI modules (folders carrying a module.yaml manifest) —
-      # each becomes a sidebar nav entry. Point MODULES_HOST_PATH at a cloned
-      # module repo (or a folder of module repos), e.g.
-      # MODULES_HOST_PATH=../digicities-onboarding-agent. Defaults to the empty
-      # bundled ./modules. See docs/EXTERNAL_MODULES.md.
+      # The onboarding agent is a module the agent endpoints import from
+      # /app/data/modules. Point MODULES_HOST_PATH at its checkout, e.g.
+      # MODULES_HOST_PATH=../digicities-onboarding-agent. Defaults to the
+      # empty bundled ./modules.
       - ${MODULES_HOST_PATH:-./modules}:/app/data/modules
     environment:
-      USECASES_DIR: /app/data/usecases
-      # Host-side location of the mount above, so the UI can translate the
-      # container path (/app/data/usecases/...) back to a path on your machine.
+      # Host-side location of the workspaces mount, so the UI can show a path
+      # on your machine instead of the container path.
       USECASES_HOST_PATH: ${USECASES_HOST_PATH:-./demo_workspaces}
-      MODULES_DIR: /app/data/modules
-    # Before launching, install any mounted module's extra dependencies (each
-    # module ships its own requirements.txt; a stock install has none, so the
-    # loop is a no-op). Then start Streamlit exactly as before. The entrypoint
-    # must be reset here: the image's ENTRYPOINT is `streamlit run ...`, which
-    # would swallow a bare `command` as script args.
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        for r in /app/data/modules/requirements.txt /app/data/modules/*/requirements.txt; do
-          if [ -f "$$r" ]; then echo "[modules] installing $$r"; pip install -q -r "$$r"; fi
-        done
-        exec streamlit run apps/streamlit/app.py --server.port=8501 --server.address=0.0.0.0 --server.runOnSave=true --server.fileWatcherType=poll
-
-  api:
-    # Same dev mounts as streamlit: live code, workspaces, and external modules
-    # (the onboarding agent is a mounted module — the agent endpoints import it
-    # from /app/data/modules, so the mount must exist here too).
-    volumes:
-      - .:/app
-      - ${USECASES_HOST_PATH:-./demo_workspaces}:/app/data/usecases
-      - ${MODULES_HOST_PATH:-./modules}:/app/data/modules
-    # Install any mounted module's extra dependencies before launching, exactly
-    # as the streamlit service does above, then start uvicorn.
+    # Install the mounted module's extra dependencies (its requirements.txt; a
+    # stock install has none, so the loop is a no-op), then start uvicorn.
     # NO --reload: agent chats and builds live in this process's memory, and
     # the watcher covered the mounted working copies — every `git pull` or
     # editor save mid-conversation reloaded uvicorn and silently killed the
     # session (and any build in flight). Pick up code changes with
     # `docker restart digicities-api` instead.
-    # entrypoint is already [] in the base file; repeated here so this override
-    # stands on its own if the base command changes.
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |

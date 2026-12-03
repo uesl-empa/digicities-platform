@@ -103,28 +103,6 @@ def _baseline():
     ]}
 
 
-def test_an_assumption_on_a_class_modifies_its_subclass_instances():
-    from backend.assumptions.assumption_engine import apply_single_assumption
-    assumption = {"name": "x2", "target_component": "EnergyConverter",
-                  "target_attribute": "RatedPower", "modifier": "*",
-                  "modifier_value": "2", "type": "single"}
-    out = apply_single_assumption(_baseline(), assumption, "Double", namespace="https://x",
-                                  schema=EXTENSION)
-    assert out["modified_count"] == 1
-    assert [(d["component"], d["attribute"], d["new_value"])
-            for d in out["modification_log"]] == [("pv1", "PeakPower", 16.0)]
-
-
-def test_an_attribute_is_found_by_class_never_by_spelling():
-    from backend.assumptions.assumption_engine import find_target_attribute
-    from backend.assumptions.assumption_types import is_attribute_match
-    comp = {"attributes": {"PeakPower": {"value": "8"}, "rated_power": {"value": "1"}}}
-    assert find_target_attribute(comp, "RatedPower", EXTENSION)[0] == "PeakPower"
-    assert find_target_attribute(comp, "ratedpower", EXTENSION) == (None, None)
-    assert not is_attribute_match("RatedPowerDerated", "RatedPower", EXTENSION)
-    assert not is_attribute_match("rated_power", "RatedPower", EXTENSION)
-
-
 # ── marking an instance offered under a class above its own ──────────────────
 def test_the_distance_to_the_requirement_class_counts_subclass_steps():
     from backend.scenario_builder.semantics import (

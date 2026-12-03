@@ -5,10 +5,9 @@
 
 The system_description graph (and classes_and_attributes) records physical
 relationships between components — ``locatedIn`` and other
-``linksComponent`` subproperties. The Streamlit builder offered these as
-one-click link suggestions per ``CL.Source.Target`` requirement
-(graphdb_system_description_loader.py); this is that logic moved behind the
-backend seam. The SPARQL itself already lives in
+``linksComponent`` subproperties. This module offers them as
+link suggestions per ``CL.Source.Target`` requirement.
+The SPARQL itself lives in
 ``backend.graphdb.queries.system_description``.
 """
 from __future__ import annotations

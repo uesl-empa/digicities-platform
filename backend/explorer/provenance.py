@@ -7,8 +7,7 @@ Reads the Reference nodes recorded when a workspace was populated (by the
 onboarding agent, or by a workbook citing its Reference sheet), attaches them
 to the instance table as a hidden column plus a readable ``Source`` summary,
 and can open a source file from workspace storage. The storage handle is a
-parameter here — the Streamlit shell supplies it from session state, the API
-from the workspace context.
+parameter here: the API supplies it from the workspace context.
 """
 
 from typing import Any, Dict, Optional, Tuple
@@ -121,8 +120,8 @@ def resolve_workspace_file(ref: Dict[str, Any], storage) -> Optional[Tuple[str, 
     """A path inside the given workspace storage -> (path, text), or None.
 
     ``storage`` is a WorkspaceStorage-like object (exists / isdir / read_text);
-    the caller decides where it comes from — Streamlit passes the session's
-    workspace context, the API the request's.
+    the caller decides where it comes from (the API passes the request's
+    workspace context).
     """
     path = (ref.get('url') or '').strip()
     if not path or path.startswith(('http://', 'https://')):

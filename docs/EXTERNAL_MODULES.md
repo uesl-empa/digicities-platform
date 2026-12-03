@@ -1,89 +1,59 @@
 # External modules
 
-The platform can load UI modules that live **outside this repo**: you clone the
-platform, clone a module repo next to it, point the platform at it, and the
-module appears in the sidebar navigation. Modules do not ship with the platform.
+The platform has one external module: the **onboarding agent**. It lives in its
+own repo ([`digicities-onboarding-agent`](https://github.com/uesl-empa/digicities-onboarding-agent))
+and does not ship with the platform. The REST API imports it at run time and
+offers it through the `/api/workspaces/{id}/agent/...` endpoints, which the
+website's Onboarding Agent chat uses.
 
-## Loading a module
+Earlier versions loaded "UI modules" into the Streamlit app through a
+`module.yaml` manifest, each with its own sidebar entry. The Streamlit app has
+been removed, and that mechanism with it. A `module.yaml` is no longer read.
+
+## How the agent is loaded
+
+- `apps/api/agent.py` puts the folder named by `MODULES_DIR` (default
+  `/app/data/modules`) on the Python path and imports the `onboarding_agent`
+  package from it. So that folder must contain the `onboarding_agent/` package
+  directly.
+- `docker-compose.override.yml` mounts a folder of your machine at
+  `/app/data/modules`. Which folder is set by `MODULES_HOST_PATH` in `.env`.
+  Without it, the empty bundled `./modules/` folder is mounted.
+- On start, the same override installs the module's `requirements.txt` into the
+  `api` container, then starts the API.
+
+Without the agent mounted, the rest of the API works as usual. Only the agent
+endpoints fail, because the import fails.
+
+## Setting it up for development
 
 ```bash
 git clone https://github.com/uesl-empa/digicities-platform.git
-git clone <module-repo>                      # e.g. digicities-onboarding-agent
+git clone https://github.com/uesl-empa/digicities-onboarding-agent.git
 
 cd digicities-platform
 cp .env.example .env
-echo "MODULES_HOST_PATH=../<module-repo>" >> .env   # or clone into ./modules/ instead
+echo "MODULES_HOST_PATH=../digicities-onboarding-agent" >> .env
 docker compose up -d --build
 ```
 
-`MODULES_HOST_PATH` may point at a single module repo or a folder containing
-several. Without it, the bundled (empty) `./modules/` folder is mounted, so a
-stock install is unchanged. On startup the compose override installs each
-mounted module's `requirements.txt` into the container, then Streamlit starts;
-every discovered module gets a sidebar nav entry.
+The agent needs a key for a language model. Set it in `.env` (for example
+`ANTHROPIC_API_KEY`, `MISTRAL_API_KEY` or `OPENAI_API_KEY`), or enter it in the
+website's agent settings. `LLM_MODEL` sets the default model.
 
-If a module declares required environment variables (e.g. an API key), add them
-to `.env` — the module's README says which.
+After changing the agent's code, restart the API: `docker restart digicities-api`.
+The API runs without auto-reload on purpose, because agent chats and builds
+live in its memory and a reload would end them.
 
-## Writing a module
+## Rules for code in the module
 
-A module is a folder with a `module.yaml` manifest next to a Python package:
-
-```
-my-module/                  # ← the module folder (usually its own git repo)
-├── module.yaml             # manifest (below)
-├── requirements.txt        # extra pip deps beyond the platform's (optional)
-├── README.md
-└── my_module/              # the package named by `entry`
-    └── __init__.py         # exposes the entry function
-```
-
-`module.yaml`:
-
-```yaml
-name: my-module              # required, unique id
-label: "My Module"           # sidebar label (default: name)
-description: One-line purpose.
-entry: my_module             # required — importable package in the module folder
-function: render             # callable in `entry` (default: render)
-requires_env: [SOME_API_KEY] # env vars that must be set, checked before render
-```
-
-The entry function has the same contract as the platform's built-in components:
-
-```python
-def render(client) -> None:
-    """client: the workspace-scoped triplestore client (backend.graphdb.client
-    .UnifiedGraphDBClient), backend-aware (Fuseki or GraphDB). May be None when
-    no triplestore connection exists — handle that."""
-```
-
-The module runs inside the platform's Streamlit process, so it can:
-
-- read `st.session_state` — notably `current_workspace` (dict with `id`, `name`,
-  …) and `workspace_context` (the registry's `WorkspaceContext`: `.storage` for
-  file I/O, `.graphdb_repository`);
-- import `backend.*` (the platform root is on `PYTHONPATH`) — e.g.
-  `backend.graphdb.graphs` for the canonical named-graph IRIs and
-  `from_clause()`, which every SPARQL query should use so it behaves the same on
-  Fuseki and GraphDB;
-- import the platform's converters and builders rather than re-implementing them.
-
-Rules of thumb for module authors:
+The module runs inside the API process, so it can import `backend.*`. The same
+rules apply to it as to the platform's own code:
 
 - **Query with explicit `FROM` clauses** (`backend.graphdb.graphs.from_clause`).
-  Clause-less queries return nothing on Fuseki (no union default graph).
-- **Never write to the default graph**; use the canonical named graphs.
-- **Route file I/O through `ctx.storage`** where possible so the module works on
-  both local-filesystem and NextCloud storage backends.
-- Extra dependencies go in the module's own `requirements.txt`; keep them
+  A query without them returns nothing on Fuseki, which has no union default graph.
+- **Never write to the default graph.** Use the canonical named graphs.
+- **Route file reads and writes through `ctx.storage`**, so the module works on
+  both local and NextCloud storage.
+- Extra dependencies go in the module's own `requirements.txt`. Keep them
   permissively licensed.
-
-## How it works
-
-`apps/streamlit/external_modules.py` scans `MODULES_DIR`
-(default `/app/data/modules`, mounted from `MODULES_HOST_PATH` by
-`docker-compose.override.yml`) for `module.yaml` manifests, adds each label to
-the module selector, and imports + calls the entry function when selected.
-Import errors and missing env vars are reported in the UI without affecting the
-rest of the platform.

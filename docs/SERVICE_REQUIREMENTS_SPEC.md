@@ -804,16 +804,14 @@ The result is `is_valid` (no errors), the errors and warnings, and a data qualit
 - A missing `request_stream` on a Redis contract.
 - Duplicated or contradictory field names.
 
-**Where it blocks:** the Streamlit submission and the web app refuse a payload that
-failed validation. The REST `POST /submit` checks the payload it is given against the
+**Where it blocks:** the web app refuses a payload that failed validation. The REST `POST /submit` checks the payload it is given against the
 template again and refuses an invalid one, or an empty one (all component lists
 empty), with 422, unless `force` is set; a forced submission carries the errors in
 its response and in the saved run (`validation`). The check gives the same verdict
 on the payload as sent as on the raw payload Convert checks.
 
 **Source:** `validation.py` `validate_payload`, `ValidationResult`;
-`apps/api/submission.py` (`convert`, `_hollow_payload_reason`, `submit`);
-`apps/streamlit/components/api_submission_module/submission_core.py`.
+`apps/api/submission.py` (`convert`, `_hollow_payload_reason`, `submit`).
 
 ### 10.4 The onboarding agent's build gate
 
@@ -891,8 +889,7 @@ FIXED; each open one needs a decision.
    reference property and ignores further segments; the Scenario Builder accepts any
    property and any depth.
 5. **Type matching differs.** FIXED: the
-   completeness gate, the Scenario Builder's instance lists and the Assumptions
-   module now match classes through `rdfs:subClassOf*`, like the converter
+   completeness gate and the Scenario Builder's instance lists now match classes through `rdfs:subClassOf*`, like the converter
    (section 6.1).
 6. **Link direction and predicate are not part of resolution.** Conversion walks the
    scenario's ComponentLink nodes in both directions; the replica's link predicate

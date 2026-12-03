@@ -24,7 +24,7 @@ replica models.
 Constructors:
 
 * :meth:`from_request` — API request dicts (``spec.model_dump()``).
-* :meth:`from_session_state` / :meth:`from_instances` — the Streamlit session
+* :meth:`from_session_state` / :meth:`from_instances` — the in-app instance
   model (``replica_instances``). Links (``replica_links``) are the
   system_description graph and have no workbook representation, so they are
   deliberately not part of the draft.
@@ -106,8 +106,8 @@ class ReplicaDraft:
 
     @classmethod
     def from_session_state(cls, state: Mapping[str, Any]) -> "ReplicaDraft":
-        """Build a draft from Streamlit session state (or any mapping with the
-        same keys): ``replica_instances`` grouped by component type, with the
+        """Build a draft from a mapping with the keys a UI session holds:
+        ``replica_instances`` grouped by component type, with the
         project URI (``replica_project_uri``) used to relativize ClassObject
         targets back to the ``Sheet/id`` cell convention."""
         return cls.from_instances(

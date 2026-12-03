@@ -1,7 +1,7 @@
 """Query Manager endpoints — recommended queries (workspace + per instance).
 
 Reuses the backend's ASK-preflighted recommendation builders so the React Query
-Manager offers the same landing set and Instance Inspector as Streamlit, derived
+Manager offers a landing set and an Instance Inspector derived
 from the core ontology's property/class hierarchy.
 """
 from __future__ import annotations

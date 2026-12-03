@@ -1,8 +1,7 @@
 """Shared request dependencies for the Digicities REST API.
 
 The platform's backend functions all take a ``WorkspaceContext`` (id + name +
-storage + graphdb repository). The Streamlit app rebuilds that from
-``st.session_state`` on every rerun; a stateless HTTP API instead resolves it
+storage + graphdb repository). A stateless HTTP API resolves it
 per request from the workspace registry, keyed by the ``{workspace_id}`` in the
 route. This is the single seam every endpoint shares.
 """

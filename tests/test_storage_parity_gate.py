@@ -34,7 +34,6 @@ USECASES_DERIVERS = {
     "backend/workspace/paths.py",
     "backend/workspace/creation.py",
     "backend/workspace/registry.py",
-    "backend/workspace/seed.py",
     "backend/ontology_manager/functions/base.py",
     "backend/replica_builder/cli.py",
 }

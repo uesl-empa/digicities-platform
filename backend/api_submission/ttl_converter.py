@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
-"""Pure TTL -> service-payload converter (no Streamlit).
+"""Pure TTL -> service-payload converter (no UI dependency).
 
-Extracted from the API submission Convert tab so the same conversion can run
-outside the UI: in notebooks, tests, and from the command line. The Streamlit
-tab (components/api_submission_module/ttl_convert.py) imports from here, so this
-module is the single source of truth for the conversion logic.
+The same conversion runs behind the REST API, in notebooks, in tests, and from
+the command line. This module is the single source of truth for the
+conversion logic.
 
 It walks a scenario's ComponentLink graph and applies a service template's
 attribute -> ontology-term mapping, producing the JSON/YAML payload a service

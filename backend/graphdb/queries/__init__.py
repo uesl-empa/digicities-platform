@@ -6,13 +6,12 @@
 Pure, UI-independent query functions for the knowledge graph. Every function
 takes a SPARQL client (anything exposing ``sparql_api_query(query, out_format)``,
 i.e. ``UnifiedGraphDBClient``) and returns plain data — a pandas DataFrame — with
-no Streamlit or other UI dependency. Graph scoping is sourced from the single
+no UI dependency. Graph scoping is sourced from the single
 source of truth in ``backend.graphdb.graphs`` so the queries stay portable across
 triple stores.
 
-This is the layer a non-Streamlit front end (or a service / notebook) would call
-directly. The Streamlit components are thin wrappers that call these functions
-and handle presentation only.
+This is the layer the REST API, a service or a notebook calls directly.
+Presentation is the caller's job.
 """
 
 from backend.graphdb.queries.components import (

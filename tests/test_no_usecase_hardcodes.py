@@ -38,9 +38,7 @@ BANNED = (
 )
 
 # Files whose PURPOSE is demo/seed content (each must say so in its docstring).
-ALLOWLIST = {
-    "backend/assumptions/assumption_types.py",   # marked DEMO seed content
-}
+ALLOWLIST: set = set()
 
 
 def _docstring_nodes(tree: ast.AST) -> set[int]:

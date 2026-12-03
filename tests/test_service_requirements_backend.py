@@ -4,8 +4,7 @@
 """Direct tests for backend.service_requirements — the headless half of the
 Service Requirements Builder.
 
-The characterization tests (test_characterize_service_requirements.py) pin the
-generator through the OLD Streamlit import path against goldens; these drive
+These drive
 the backend package directly, including the paths the REST API took over from
 its hand-written f-strings: the rdflib-built requirements TTL (hostile labels
 must be escaped by the serializer, never break the document) and the

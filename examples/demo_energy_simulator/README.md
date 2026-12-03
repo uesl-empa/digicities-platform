@@ -35,9 +35,9 @@ external data.
 ## Running
 
 Brought up by the platform's `docker-compose.yml` as service
-`demo_energy_simulator` (host port 5001). From the Streamlit app, register the
-endpoint `http://demo_energy_simulator:5000/api/energy_simulation` in the API
-submission tab (no auth). Standalone:
+`demo_energy_simulator` (host port 5001). The demo workspace's service template
+already names its endpoint, `http://demo_energy_simulator:5000/api/energy_simulation`
+(no auth), so it is listed under API Data Submission in the website. Standalone:
 
 ```bash
 docker build -t demo-energy-simulator .

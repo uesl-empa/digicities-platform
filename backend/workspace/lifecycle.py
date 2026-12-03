@@ -4,15 +4,12 @@
 """Workspace-open orchestration, headless.
 
 Opening a workspace is: registry lookup → lazy triplestore provisioning →
-graph-client creation. That sequence used to live inline in the Streamlit
-app's ``open_workspace``; it now lives here so any frontend (Streamlit, the
-REST API, scripts) opens a workspace the same way. The Streamlit shell keeps
-only the session parking / per-workspace state reset around a call to
-:func:`open_workspace`.
+graph-client creation. That sequence lives here so every caller (the REST
+API, scripts) opens a workspace the same way.
 
-The graph client is created through a ``client_factory`` so the Streamlit
-shell can inject its UI-aware ``GraphDBClient`` subclass (error banners +
-token refresh) while headless callers get the plain backend client.
+The graph client is created through a ``client_factory`` so a caller can
+inject its own client subclass (for example one with token refresh) while
+others get the plain backend client.
 """
 from __future__ import annotations
 
@@ -49,8 +46,7 @@ def check_connection(client) -> bool:
     """True when ``client`` answers a trivial SPARQL query with HTTP 200.
 
     Never raises — any failure (no client, transport error, non-200) is False.
-    Callers own their own caching (the Streamlit shell keeps a 30 s
-    session-state cache around this).
+    Callers own their own caching.
     """
     if client is None:
         return False

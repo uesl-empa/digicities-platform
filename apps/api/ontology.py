@@ -1,6 +1,6 @@
 """Ontology Manager endpoints — reuse backend.ontology_manager.OntologyFunctions.
 
-The Streamlit Ontology Manager is a stateful editor: you *load* an extension
+The Ontology Manager is a stateful editor: you *load* an extension
 (which merges it with the core ontology into a temp working graph), then explore
 its components / attributes / properties and edit them. These endpoints wrap the
 same pure functions so the React Ontology Manager shows and edits the same data.

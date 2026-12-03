@@ -17,9 +17,10 @@ Tested on Windows 11 + Docker Desktop + PowerShell. The Docker commands work ide
 
 - **Docker Desktop** running
 - **Git** installed
+- **Node.js** installed (for the website)
 - One free disk location to host platform plus usecases (the examples below assume `C:\dev\digicities-opensource\`)
 
-## A2. Clone the three repos
+## A2. Clone the repos
 
 ```powershell
 $ROOT = "C:\dev\digicities-opensource"
@@ -27,6 +28,7 @@ mkdir $ROOT; cd $ROOT
 mkdir usecases
 
 git clone https://github.com/uesl-empa/digicities-platform.git
+git clone https://github.com/uesl-empa/digicities-frontend.git    # the website
 git clone https://github.com/uesl-empa/digicities-ontology.git    # optional, only needed if you'll update vendored ontology
 ```
 
@@ -34,6 +36,7 @@ After this you have:
 
 ```
 digicities-opensource/
+├── digicities-frontend/
 ├── digicities-ontology/          (optional)
 ├── digicities-platform/
 └── usecases/                     <-- empty for now; workspaces go here
@@ -41,46 +44,46 @@ digicities-opensource/
 
 ## A3. Configure the platform to mount your usecases dir
 
-Edit `digicities-platform/docker-compose.override.yml` to add the usecases bind-mount and the env var that tells the registry where to look:
-
-```yaml
-services:
-  streamlit:
-    volumes:
-      - .:/app
-      # Mount the usecases parent dir so registered workspaces are visible.
-      - C:/dev/digicities-opensource/usecases:/app/data/usecases
-    environment:
-      USECASES_DIR: /app/data/usecases
-    command: >
-      streamlit run apps/streamlit/app.py
-      --server.port=8501
-      --server.address=0.0.0.0
-      --server.runOnSave=true
-      --server.fileWatcherType=poll
-```
-
-(macOS/Linux users: replace the Windows path with `~/digicities-opensource/usecases:/app/data/usecases`.)
-
-## A4. Boot the stack
+Create the platform's config and point it at your usecases directory. `docker-compose.override.yml` mounts that directory into the `api` container at `/app/data/usecases`:
 
 ```powershell
 cd digicities-platform
 cp .env.example .env
+```
+
+Then add this line to `.env`:
+
+```
+USECASES_HOST_PATH=C:/dev/digicities-opensource/usecases
+```
+
+(macOS/Linux users: use `~/digicities-opensource/usecases`.)
+
+## A4. Boot the stack
+
+```powershell
 docker compose up -d
 ```
 
-The first `up` builds the Streamlit image (~3 min). On subsequent runs it's seconds.
+The first `up` builds the API image (a few minutes). On subsequent runs it's seconds.
+
+Then start the website in a second terminal:
+
+```powershell
+cd $ROOT/digicities-frontend
+npm ci
+npm run dev
+```
 
 ## A5. Verify it's healthy
 
 ```powershell
-docker compose ps                                # all containers should say "(healthy)"
+docker compose ps                                # the api, fuseki and postgres containers should say "(healthy)"
 curl http://localhost:3030/$/ping                # Fuseki: 'pong' (GraphDB overlay: :7201)
-curl -I http://localhost:8501                    # expect HTTP/1.1 200 OK
+curl http://localhost:8000/health                # the REST API
 ```
 
-Open **http://localhost:8501** in your browser. You'll see the *Your Workspaces* page. It's empty. You haven't registered any yet.
+Open **http://localhost:5173** in your browser. You'll see the *Workspaces* page with the bundled demo. Your own workspaces are not there yet: you haven't added any.
 
 ---
 
@@ -102,25 +105,21 @@ git clone https://github.com/uesl-empa/digicities-usecase-energy-simulation.git 
 
 The workspace registry auto-discovers any folder under `usecases/` that has the canonical layout. No restart, no config edits. Just refresh the page.
 
-You should now see a card per cloned usecase on the *Your Workspaces* page.
+You should now see each cloned usecase on the *Workspaces* page.
 
 ## B3. Open the workspace
 
-Click **📂 Open** on the workspace card.
+Open the workspace from the list.
 
-You're now "inside" the workspace. The sidebar shows the available modules:
-
-- **Ontology Manager** ✅ wired. Reads and writes the workspace's `ontology/extensions/`.
-- **Replica Builder** ⚠️ uses legacy paths (see Part D).
-- **Other modules**: same caveat.
+You're now "inside" the workspace. The sidebar shows the available modules (Onboarding Agent, Digital Replica Explorer, Ontology Manager, Replica Builder, Scenario Builder and others).
 
 ## B4. Browse the workspace's extension
 
-Sidebar → **Ontology Manager** → *🔄 Load Extensions*.
+Sidebar → **Ontology Manager**.
 
-You should see the workspace's extension file (e.g. `energy_sim_extension.ttl`). Click *Open* and you can browse the classes and attributes the workspace defines.
+You should see the workspace's extension (e.g. `energy_sim_extension.ttl`) and can browse the classes and attributes the workspace defines.
 
-Switch workspaces from the sidebar dropdown. The Ontology Manager re-loads with the *other* workspace's extension. This is the proof point: each workspace owns its own ontology view.
+Go back to the workspace list and open another workspace. The Ontology Manager shows the *other* workspace's extension. This is the proof point: each workspace owns its own ontology view.
 
 ---
 
@@ -247,14 +246,14 @@ Your usecase is now a tracked git repo. Anyone who clones it into their own `use
 | Concern | Where it reads/writes | Notes |
 |---|---|---|
 | Workspace registry | `data/workspaces.yaml` + auto-discovery under `$USECASES_DIR` | YAML + auto-discovery merge |
-| Workspace switcher (Streamlit sidebar) | Reads the registry; session state holds the `WorkspaceContext` | |
+| Workspace list (website) | Reads the registry through `GET /api/workspaces`; the API resolves the `WorkspaceContext` per request | |
 | **Ontology Manager** | Active workspace's `ontology/extensions/`, `ontology/exports/`, `ontology/temp/` | Via `WorkspaceStorage` |
 | **Query Manager** | Active workspace's `queries/*.sparql` and `queries/namespaces.txt` | Legacy NextCloud `global/queries/` retained as fallback for pre-v0.2 NextCloud workspaces |
 | **Replica Builder** (Excel → TTL) | UI uploads land in workspace's `ingestion/input/<name>.xlsx`. Converted TTL written to `ingestion/output/<name>.ttl`. | Mirror happens automatically on successful conversion |
 | **Scenario Builder** (upload to workspace) | Active workspace's `scenarios/<filename>.ttl` | Legacy NextCloud `graph/scenarios/` retained as fallback |
 | **Data Products** (folder listing + TTL parsing + resource reads) | Active workspace's `private_data_products/<product>/` (TTL manifest + resources/) | All three layers wired via storage. Works for local and NextCloud workspaces. |
 | **Per-workspace triplestore datasets** | One dataset per workspace, lazily provisioned on first open | Loads core ontology, the workspace's domain modules, extensions, instance data, scenarios |
-| **Standalone service runners** (`usecases/*/services/run_service.py`) | Pure rdflib + vendored core ontology | Workspace-aware via filesystem. Ignore Streamlit/triplestore. |
+| **Standalone service runners** (`usecases/*/services/run_service.py`) | Pure rdflib + vendored core ontology | Workspace-aware via filesystem. They do not use the API or the triplestore. |
 
 ## ✅ Triplestore layout per workspace
 
@@ -262,7 +261,7 @@ When `open_workspace` is called for the first time, the platform creates a tripl
 
 | Named graph | Source |
 |---|---|
-| `<http://ontology_dici_onto>` | platform's vendored `services/graphdb/ontology/dici_onto_core.ttl`, the domain modules beside it that the workspace's card names (`ontology_modules`; no key = all), plus workspace's `ontology/extensions/*.ttl` |
+| `<http://ontology_dici_onto>` | platform's vendored `data/ontology/dici_onto_core.ttl`, the domain modules beside it that the workspace's card names (`ontology_modules`; no key = all), plus workspace's `ontology/extensions/*.ttl` |
 | `<http://classes_and_attributes>` | workspace's `ingestion/output/*.ttl` |
 | `<http://scenarios>` | workspace's `scenarios/*.ttl` |
 | `<http://services>` | workspace's `services/*.ttl` (service requirements and configuration profiles) |
@@ -316,14 +315,14 @@ The `nextcloud` backend in `data/workspaces.yaml` is validated against the bundl
        backend: nextcloud
        nextcloud_root: workspace_demo
    ```
-4. Restart Streamlit. The NextCloud workspace appears alongside any local workspaces.
+4. Restart the API (`docker restart digicities-api`). The NextCloud workspace appears alongside any local workspaces.
 
-What works identically for both backends: Ontology Manager, Query Manager, Replica Builder, Scenario Builder, Data Products (folder + TTL + resource reads), workspace switcher.
+What works identically for both backends: Ontology Manager, Query Manager, Replica Builder, Scenario Builder, Data Products (folder + TTL + resource reads), workspace list.
 
 ## What you can test end-to-end today
 
-1. Drop a folder under `usecases/` → ✓ visible in switcher
-2. Switch workspaces → ✓ Ontology Manager + Query Manager + Scenario Builder all re-bind
+1. Drop a folder under `usecases/` → ✓ visible in the workspace list
+2. Open another workspace → ✓ Ontology Manager + Query Manager + Scenario Builder all re-bind
 3. Upload an Excel via Replica Builder → ✓ `.xlsx` mirrors into `ingestion/input/` and `.ttl` into `ingestion/output/`
 4. Open the workspace → ✓ a dedicated triplestore dataset (named after the workspace id) is created and populated with the workspace's TTLs
 5. Run SPARQL queries via the Query Manager → ✓ queries hit the workspace's triplestore dataset, return only that workspace's data
@@ -337,11 +336,11 @@ What works identically for both backends: Ontology Manager, Query Manager, Repli
 
 | Symptom | Fix |
 |---|---|
-| Workspace doesn't appear in switcher | Confirm the folder has `ontology/extensions/`, `scenarios/`, or `ingestion/output/` populated. Auto-discovery skips empty folders. |
-| `ModuleNotFoundError: No module named 'fsspec'` in Streamlit logs | The image was built before fsspec landed in `requirements.txt`. Either `docker compose build streamlit` to rebuild, or quick-fix in dev mode: `docker exec digicities-streamlit pip install fsspec webdav4 && docker restart digicities-streamlit`. |
-| `docker compose up` says port 3030 / 8501 already in use | Another Digicities stack is running. Stop it first: `docker stop digicities-fuseki digicities-streamlit digicities-nextcloud && docker rm digicities-fuseki digicities-streamlit digicities-nextcloud`. |
-| Streamlit shows "could not load metadata" | The workspace's `workspace_meta/metadata.json` is missing or malformed. Auto-discovery falls back to the folder name as the display name. |
-| Workspace edits don't persist | Confirm the `volumes:` mount in `docker-compose.override.yml` points at the *actual* `usecases/` dir on your host, not a typo'd path. |
+| Workspace doesn't appear in the workspace list | Confirm the folder has `ontology/extensions/`, `scenarios/`, or `ingestion/output/` populated. Auto-discovery skips empty folders. |
+| `ModuleNotFoundError: No module named 'fsspec'` in the API logs | The image was built before fsspec landed in `requirements.txt`. Either `docker compose build api` to rebuild, or quick-fix in dev mode: `docker exec digicities-api pip install fsspec webdav4 && docker restart digicities-api`. |
+| `docker compose up` says port 3030 / 8000 already in use | Another Digicities stack is running. Stop it first: `docker stop digicities-fuseki digicities-api digicities-nextcloud && docker rm digicities-fuseki digicities-api digicities-nextcloud`. |
+| The workspace shows its folder name instead of its title | The workspace's `workspace_meta/metadata.json` is missing or malformed. Auto-discovery falls back to the folder name as the display name. |
+| Workspace edits don't persist | Confirm `USECASES_HOST_PATH` in `.env` points at the *actual* `usecases/` dir on your host, not a typo'd path. |
 
 ---
 

@@ -47,7 +47,7 @@ def templates(ctx: WorkspaceContext = Depends(get_ctx)) -> list[dict[str, Any]]:
             out.append({
                 "file": p.name,
                 "service_name": t.get("service_name", p.stem),
-                # Back-compat fields (env-expanded now, like the Streamlit tab).
+                # Back-compat fields (env-expanded).
                 "url": (resolved or {}).get("url", ""),
                 "method": (resolved or {}).get("method", "POST"),
                 "transport": (resolved or {}).get("transport"),
@@ -62,9 +62,8 @@ def templates(ctx: WorkspaceContext = Depends(get_ctx)) -> list[dict[str, Any]]:
 @router.get("/scenarios")
 def scenarios(ctx: WorkspaceContext = Depends(get_ctx)) -> list[dict[str, Any]]:
     """Saved scenarios with the service each was built for (builtForService),
-    so the submit UI can scope scenarios to the selected service the way the
-    Streamlit tab does — a scenario built for another service can't be
-    submitted to the wrong one."""
+    so the submit UI can scope scenarios to the selected service: a scenario
+    built for another service can't be submitted to the wrong one."""
     d = ws_root(ctx) / "scenarios"
     out: list[dict[str, Any]] = []
     if d.exists():
@@ -88,9 +87,9 @@ class ConvertReq(BaseModel):
 
 @router.post("/convert")
 def convert(req: ConvertReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
-    """Convert a scenario to the service payload, and validate it the way the
-    Streamlit tab does — against the raw (pre-clean) payload, so unresolved
-    references are reported instead of silently stripped."""
+    """Convert a scenario to the service payload, and validate it against the
+    raw (pre-clean) payload, so unresolved references are reported instead of
+    silently stripped."""
     from dataclasses import asdict
 
     from backend.api_submission.materialize import (
@@ -104,13 +103,13 @@ def convert(req: ConvertReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[s
     if not scen.exists():
         raise HTTPException(status_code=404, detail="scenario not found")
     # Thin scenarios reference the replica without carrying values — merge
-    # them first, like the Streamlit Convert tab and the agent do.
+    # them first, like the agent does.
     try:
         client = graph_client(ctx)
     except Exception:
         client = None
     # Aggregates the template asks for (District.FloorAreaMean) are DERIVED:
-    # materialize them before the merge, as the Streamlit Convert tab does.
+    # materialize them before the merge.
     derived_problems: list[dict[str, str]] = []
     if client is not None:
         from backend.collections import ensure_template_aggregates
@@ -168,8 +167,8 @@ def convert(req: ConvertReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[s
 class SubmitReq(BaseModel):
     template_file: str
     payload: dict[str, Any]
-    # When the scenario is named, the result is persisted under results/
-    # (like the Streamlit results viewer); pass persist=False to skip.
+    # When the scenario is named, the result is persisted under results/;
+    # pass persist=False to skip.
     scenario_file: str | None = None
     persist: bool = True
     # An empty payload (or one whose component arrays are all empty), or one the
@@ -205,9 +204,8 @@ def _hollow_payload_reason(payload: dict[str, Any]) -> str | None:
 
 @router.post("/submit")
 def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
-    """Deliver the payload over the template's connection — the same transport
-    layer (HTTP with auth/headers, or Redis streams) the Streamlit tab uses,
-    with ${VAR:-default} expansion. Successful or not, the outcome can be
+    """Deliver the payload over the template's connection (HTTP with
+    auth/headers, or Redis streams), with ${VAR:-default} expansion. Successful or not, the outcome can be
     persisted under results/<service>/ for the Past Results view."""
     import json
     from datetime import datetime
@@ -252,8 +250,7 @@ def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str
                     f"({len(check.errors)} error{'s' * (len(check.errors) != 1)}: {shown}). "
                     f"Fix the data or the registration, or pass force=true to submit it anyway."))
     forced = None if check.is_valid else {"forced": True, "errors": check.errors}
-    # The payload's service_name must match the service actually submitted to
-    # (Streamlit stamps it the same way before submitting).
+    # The payload's service_name must match the service actually submitted to.
     payload = dict(req.payload)
     if "service_name" in payload and template.get("service_name"):
         payload["service_name"] = template["service_name"]
@@ -400,8 +397,8 @@ class ConnectionReq(BaseModel):
 
 @router.put("/connection")
 def put_connection(req: ConnectionReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
-    """Write a connection block back into a service template — the REST
-    equivalent of editing a registration in the Streamlit config tab. The rest
+    """Write a connection block back into a service template (editing a
+    service's registration). The rest
     of the template is preserved; the block is stored verbatim (unexpanded),
     so ${VAR:-default} forms keep working across deployments."""
     import yaml

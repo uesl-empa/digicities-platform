@@ -4,13 +4,11 @@
 """Ontology constraint loading for the Replica Builder, headless.
 
 The SPARQL itself has lived in ``backend/graphdb/queries/ontology.py`` since
-the named-graph decoupling — these functions are the shaping layer that used to
-sit in ``components/replica_builder/replica_ontology_loader.py``: DataFrames →
+the named-graph decoupling — these functions are the shaping layer: DataFrames →
 the editor's constraint model (:class:`ComponentClass` / :class:`AttributeClass`
 maps, component→attribute mappings, named individuals, unit lists).
 
-Errors propagate; the Streamlit shim keeps its old ``st.error`` + empty-dict
-behavior around these calls.
+Errors propagate; the caller decides how to report them.
 """
 from __future__ import annotations
 

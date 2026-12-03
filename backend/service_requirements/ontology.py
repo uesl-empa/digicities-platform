@@ -11,8 +11,7 @@ the same shape: dicts of :class:`~backend.service_requirements.models
 
 Headless by design. Progress and problems are reported through an optional
 ``on_status(level, message)`` callback (levels ``"success"``, ``"info"``,
-``"warning"``, ``"error"``); the Streamlit shim maps them onto
-``st.success`` / ``st.info`` / ``st.warning`` / ``st.error``.
+``"warning"``, ``"error"``).
 """
 from __future__ import annotations
 

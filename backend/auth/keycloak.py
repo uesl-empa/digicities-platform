@@ -3,9 +3,8 @@
 
 """Keycloak / OIDC flow, headless.
 
-Pure functions over explicit arguments — no Streamlit, no session state.
-This is a faithful extraction of the flow the Streamlit ``components/auth.py``
-has always run:
+Pure functions over explicit arguments: no UI framework, no session state.
+The flow:
 
 - authorization-code login URL (``response_type=code``, scope
   ``openid email profile``)
@@ -184,8 +183,8 @@ def validate_token(access_token: str, now: Optional[float] = None) -> dict:
     """Locally validate a bearer token: decodable payload, unexpired ``exp``.
 
     Returns the decoded payload on success; raises
-    :class:`TokenValidationError` otherwise. Mirrors the trust model of the
-    existing Streamlit flow (decode without signature verification) — see the
+    :class:`TokenValidationError` otherwise. The token is decoded without
+    signature verification: see the
     module docstring before relying on this across a network boundary.
     """
     if not access_token:

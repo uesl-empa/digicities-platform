@@ -129,7 +129,7 @@ def ensure_stack_up(compose: list[str]) -> None:
         cwd=REPO_ROOT, capture_output=True, text=True,
     )
     running = set(ps.stdout.split())
-    if {"fuseki", "streamlit"}.issubset(running):
+    if {"fuseki", "api"}.issubset(running):
         info("compose stack already running")
         return
     info("starting docker compose stack (this can take a minute on first run)…")

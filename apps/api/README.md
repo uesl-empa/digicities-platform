@@ -1,10 +1,10 @@
 # Digicities REST API (`apps/api`)
 
-An HTTP seam over the platform's in-process `backend.*` functions, so a separate
-front-end (`digicities-frontend`, React) can drive the platform without
-Streamlit. This is the backend half of the "off Streamlit" move.
+An HTTP layer over the platform's in-process `backend.*` functions. The website
+(`digicities-frontend`, React) drives the platform through it, and it is the
+only thing the platform's Docker image runs.
 
-Every module of the React app is served: workspaces, explorer, query manager,
+Every module of the website is served: workspaces, explorer, query manager,
 ontology manager, replica builder, service requirements, scenario builder,
 API submission, collections, data products, workspace file browsing, and the
 onboarding agent (with SSE streaming).
@@ -22,7 +22,7 @@ Interactive docs (Swagger UI) at `http://localhost:8000/docs`, a reference view
 descriptions there, so `/docs` is the place to explore and try the API.
 
 Or run the whole stack: `docker compose up` starts the `api` service on :8000
-next to Streamlit and the triplestore (same image, healthchecked).
+next to the triplestore and the metadata database (healthchecked at `/health`).
 
 The service reads the same env the platform does, plus its own knobs:
 
@@ -81,13 +81,12 @@ All workspace-scoped paths start with `/api/workspaces/{id}`, shortened to `…`
 
 ## Design notes
 
-- **Stateless context.** Streamlit rebuilt `WorkspaceContext` from session state
-  each rerun; here `apps/api/deps.py::get_ctx` resolves it per request from the
-  workspace registry, keyed by the `{workspace_id}` in the route. Workspace file
+- **Stateless context.** `apps/api/deps.py::get_ctx` resolves the
+  `WorkspaceContext` per request from the workspace registry, keyed by the `{workspace_id}` in the route. Workspace file
   paths come from `deps.ws_root` — routers must not re-derive them.
-- **No backend changes.** Endpoints call `backend.*` exactly as the Streamlit
-  components and the onboarding agent do — this repo adds a layer, it doesn't
-  fork the backend.
+- **No logic in the routers.** Endpoints call `backend.*`, exactly as the
+  onboarding agent and the tutorial notebooks do. The API adds a layer, it
+  doesn't fork the backend.
 - **Routes are plain `def`, never `async def`.** FastAPI runs a `def` route in a
   worker thread. An `async def` route that does blocking work (an upload's
   minutes-long proposal, a workbook conversion) stalls the single event loop: the

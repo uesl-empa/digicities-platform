@@ -80,7 +80,7 @@ The platform treats any folder with a populated `ontology/extensions/`,
 is mounted at `/app/data/usecases`. By default `docker-compose.override.yml`
 mounts `./demo_workspaces`. Either drop your workspace folder into
 `demo_workspaces/`, or set `USECASES_HOST_PATH=<folder-holding-your-workspaces>`
-in `.env` and restart Streamlit (`docker compose up -d`).
+in `.env` and run `docker compose up -d` again.
 
 ## Step 2 — Model the data in the ontology (your design decision)
 

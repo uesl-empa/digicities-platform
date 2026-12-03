@@ -3,9 +3,8 @@
 
 """Excel workbook → TTL → in-app instances, with ONE parser.
 
-``components/replica_builder/replica_excel_importer.py`` used to carry a second,
-independent workbook parser (``parse_excel_file``, ~300 LOC) that re-read the
-sheets just to populate the session editor — drifting from the authoritative
+There used to be a second, independent workbook parser that re-read the
+sheets just to populate the editor, and it drifted from the authoritative
 converter (``process_excel_to_ttl``). This module replaces it: the converter
 parses the workbook (single source of truth, including the ClassObject
 link-target guard and default-unit stamping), and the session model is read
@@ -41,7 +40,7 @@ def import_workbook(
     ``ontology`` is the workspace's ontology extension: the converter links each
     value by the predicate it declares, and the parse-back reads categorical
     values with it. Returns ``(ttl_content, instances)``. Raises on conversion
-    errors (the UI shim turns that into an error message).
+    errors.
     """
     fd, ttl_path = tempfile.mkstemp(suffix=".ttl")
     os.close(fd)
@@ -77,8 +76,8 @@ def parse_generated_ttl(ttl_content: str,
 
 
 def instances_payload(instances: List[ComponentInstance]) -> Dict[str, List[Dict[str, Any]]]:
-    """The ``{'instances': [...]}`` dict shape the Streamlit import tab stores
-    in session state (each entry has id / component_type / uri / label /
+    """The ``{'instances': [...]}`` dict shape of an import result
+    (each entry has id / component_type / uri / label /
     attributes / annotations / class_objects)."""
     return {"instances": [inst.to_dict() for inst in instances]}
 

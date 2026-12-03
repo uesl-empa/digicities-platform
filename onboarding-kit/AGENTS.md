@@ -27,7 +27,7 @@ three to confirm, each with a sensible default:
 3. **Triplestore** — Fuseki (default) or the GraphDB overlay (`TRIPLESTORE_BACKEND`).
 
 If the user has no preference, accept the defaults (local + Fuseki + auth off) and
-run `docker compose up -d --build`; confirm the app is up at http://localhost:8501
+run `docker compose up -d --build`; confirm the API is up at http://localhost:8000/health
 before continuing. If the user asks what any choice means, that platform setup
 section explains each — use it to answer them.
 

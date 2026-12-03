@@ -45,24 +45,3 @@ def test_global_products_dir_listable_via_workspace_storage():
              for e in storage.ls("", detail=True)
              if isinstance(e, dict) and e.get("type") in ("directory", "dir")}
     assert "MotelDB" in names
-
-
-def test_template_lookup_falls_back_to_tracked_workbook(monkeypatch):
-    """With no env override and no drop-in file, the lookup must resolve to the
-    canonical tracked ingestion workbook — the offline 'Get Template' path."""
-    from components.replica_builder.replica_excel_importer import _local_template_bytes
-    monkeypatch.delenv("REPLICA_BUILDER_TEMPLATE_FILE", raising=False)
-    monkeypatch.chdir(REPO_ROOT)
-    data = _local_template_bytes()
-    assert data is not None
-    assert data[:2] == b"PK"  # xlsx = zip container
-    assert len(data) == (REPO_ROOT / "data" / "ingestion_template"
-                         / "data_ingestion_template.xlsx").stat().st_size
-
-
-def test_template_env_override_wins(monkeypatch, tmp_path):
-    from components.replica_builder.replica_excel_importer import _local_template_bytes
-    custom = tmp_path / "custom.xlsx"
-    custom.write_bytes(b"PK-custom")
-    monkeypatch.setenv("REPLICA_BUILDER_TEMPLATE_FILE", str(custom))
-    assert _local_template_bytes() == b"PK-custom"

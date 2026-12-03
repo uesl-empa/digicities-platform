@@ -14,11 +14,10 @@ outside tmp ever happens.
 """
 from __future__ import annotations
 
-import io
 import json
 import sys
 import types
-import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -347,7 +346,7 @@ def test_scenario_validate_flags_missing_and_previews_exclusion(client, ws):
     assert r.status_code == 200
     got = r.json()
     by_uri = {c["uri"]: c for c in got["components"]}
-    # URI/label are synthesized like the Streamlit builder does on add.
+    # URI/label are synthesized as attributes on add.
     assert by_uri[b1]["status"] == "compliant" and by_uri[b1]["included"]
     assert by_uri[b2]["status"] == "partial" and not by_uri[b2]["included"]
     assert by_uri[b2]["missing"] == ["GroundFloorArea"]
@@ -575,8 +574,8 @@ def test_service_template_save_keeps_what_the_builder_does_not_model(client, ws)
 
 
 def test_service_template_path_keyed_multi_instance(client, ws):
-    """Two entries of the same type under different paths — the Streamlit
-    builder's path-keyed model — both land in the YAML and round-trip."""
+    """Two entries of the same type under different paths (the path-keyed
+    model): both land in the YAML and round-trip."""
     r = client.post(f"{B}/service/template", json={
         "service_name": "TwoBuildings",
         "entries": [
@@ -756,7 +755,7 @@ def test_submission_test_probe_degrades_cleanly(client, ws):
 
 def test_submission_convert_materializes_thin_scenarios(client, ws):
     """A thin scenario carries no values — convert must merge the workspace
-    replica first (like Streamlit and the agent do), so references resolve."""
+    replica first (like the agent does), so references resolve."""
     wt = "https://x/proj/testws/WindTurbine/W1"
     d = ws / "ingestion" / "output"
     d.mkdir(parents=True)
@@ -797,7 +796,7 @@ def test_submission_convert_materializes_thin_scenarios(client, ws):
 
 def test_submission_convert_ensures_template_aggregates(client, ws, monkeypatch):
     """The API convert (the React app's path) materializes the aggregates a
-    template asks for before merging, like the Streamlit Convert tab — else
+    template asks for before merging, else
     `Tree.WeightMean` converts to null for every tree."""
     import apps.api.submission as sub
     import backend.collections as coll
@@ -898,7 +897,7 @@ def test_submission_submit_persists_result(client, ws):
 
 def test_submission_scenarios_carry_service_tag(client, ws):
     """A scenario built for a service reports it, so the UI can scope the
-    submit list per service like the Streamlit tab."""
+    submit list per service."""
     client.post(f"{B}/scenario/build", json={
         "scenario_name": "ForWind", "service_name": "WindSvc",
         "components": [{"uri": "https://x/WT/W1", "type": "WT"}]})
@@ -1138,7 +1137,7 @@ def test_create_workspace_validates_and_echoes(client, monkeypatch):
 def test_scenario_instances_shapes_palette(client, ws, monkeypatch):
     import pandas as pd
     # The handler imports these lazily from backend.explorer at call time, so
-    # that package (not the Streamlit shim) is the monkeypatch target.
+    # that package is the monkeypatch target.
     import backend.explorer as ce
     import apps.api.deps as deps
 
@@ -1167,6 +1166,10 @@ def test_scenario_instances_shapes_palette(client, ws, monkeypatch):
 
 
 # ── agent (onboarder stubbed at the module seam) ──────────────────────────────
+class _UploadError(ValueError):
+    pass
+
+
 class _FakeAgentSession:
     instances: list["_FakeAgentSession"] = []
 
@@ -1174,7 +1177,9 @@ class _FakeAgentSession:
         self.args = (ws_id, str(ws_folder), repo_id, model)
         self.ws_id = ws_id
         self.model = model
-        self.state = types.SimpleNamespace(oa_messages=[])
+        self.uploads: list = []
+        self.deferred = None
+        self.closed = False
         self.proposed = None
         self.title = "New chat"
         _FakeAgentSession.instances.append(self)
@@ -1218,6 +1223,26 @@ class _FakeAgentSession:
         yield "token", "llo"
         yield "result", self.send(text)
 
+    def add_upload(self, filename, data):
+        """What the real session does with an upload is tested with the agent;
+        here it is the contract: a folder comes back, or an UploadError."""
+        if not filename:
+            raise _UploadError("No file was uploaded")
+        if b"REFUSED" in data:
+            raise _UploadError("Zip entry escapes its root: '../evil.txt'")
+        self.uploads.append(filename)
+        return Path("/the/working/folder")
+
+    def defer_propose(self, folder):
+        self.deferred = str(folder)
+
+    def take_deferred_propose(self):
+        folder, self.deferred = self.deferred, None
+        return folder
+
+    def close(self):
+        self.closed = True
+
     def propose(self, folder):
         self.proposed = str(folder)
         return {"messages": [], "stage": "gates", "error": None}
@@ -1240,13 +1265,16 @@ class _FakeAgentSession:
 @pytest.fixture()
 def agent_env(monkeypatch, ws):
     _FakeAgentSession.instances = []
-    mod = types.ModuleType("onboarding_agent.headless")
+    # Everything the API imports from the agent: its public interface module.
+    mod = types.ModuleType("onboarding_agent.api")
     mod.AgentSession = _FakeAgentSession
     mod.MODELS = [{"key": "sonnet", "label": "Sonnet"}]
+    mod.UploadError = _UploadError
+    mod.key_status = lambda: {"anthropic": {}, "mistral": {}, "openai": {}}
     pkg = types.ModuleType("onboarding_agent")
-    pkg.headless = mod
+    pkg.api = mod
     monkeypatch.setitem(sys.modules, "onboarding_agent", pkg)
-    monkeypatch.setitem(sys.modules, "onboarding_agent.headless", mod)
+    monkeypatch.setitem(sys.modules, "onboarding_agent.api", mod)
     # a clean session store per test (the real store is an LRU OrderedDict)
     import collections
     import apps.api.agent as agent_mod
@@ -1413,94 +1441,6 @@ def test_no_route_runs_on_the_event_loop(api_app):
     assert not offenders, f"async routes block the event loop: {offenders}"
 
 
-def test_agent_upload_single_file_makes_one_file_folder(client, agent_env):
-    from pathlib import Path
-    sid = _start_session(client)
-    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
-                    files={"file": ("model-guide.txt", b"description:\nwind model\n", "text/plain")})
-    assert r.status_code == 200, r.text
-    sess = _FakeAgentSession.instances[-1]
-    folder = Path(sess.proposed)
-    assert (folder / "model-guide.txt").read_text().startswith("description:")   # a one-file folder
-    assert any("Uploaded `model-guide.txt`" in m[1] for m in sess.state.oa_messages)
-
-
-def test_agent_upload_single_file_added_to_existing_folder(client, agent_env, tmp_path):
-    from pathlib import Path
-    sid = _start_session(client)
-    sess = _FakeAgentSession.instances[-1]
-    existing = tmp_path / "work"                       # simulate a prior (.zip) upload folder
-    existing.mkdir()
-    (existing / "config.yml").write_text("x: 1")
-    sess._upload_folder = str(existing)
-    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
-                    files={"file": ("guide.txt", b"inputs:\nWindTurbine (a)\n", "text/plain")})
-    assert r.status_code == 200, r.text
-    assert (existing / "guide.txt").exists()           # added INTO the existing folder
-    assert sess.proposed == str(existing)              # and re-proposed on it
-    assert any("Added `guide.txt`" in m[1] for m in sess.state.oa_messages)
-
-
-def test_agent_upload_after_a_restart_adds_to_the_kept_folder(client, agent_env, tmp_path):
-    """The upload's temp dir is gone (server restart); the agent names the copy it
-    kept in the workspace, and an added file goes there."""
-    from pathlib import Path
-    sid = _start_session(client)
-    sess = _FakeAgentSession.instances[-1]
-    kept = tmp_path / "ws" / "workspace_meta" / "onboarding_source"
-    kept.mkdir(parents=True)
-    (kept / "rooms.csv").write_text("room\n101\n")
-    sess._upload_folder = str(tmp_path / "oa-zip-gone" / "x")
-    sess.working_folder = lambda: str(kept)
-    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
-                    files={"file": ("guide.md", b"inputs: Room\n", "text/markdown")})
-    assert r.status_code == 200, r.text
-    assert (kept / "guide.md").exists() and sess.proposed == str(kept)
-    assert not Path(sess._upload_folder).exists()
-
-
-def test_a_fresh_chat_upload_starts_a_fresh_folder(client, agent_env, tmp_path):
-    """Live 2026-10-05: a zip uploaded to a NEW chat on a workspace onboarded
-    before was nested into the previous onboarding's kept copy. The agent's
-    "replace" then wiped it with the old copy, and "append" re-read the old data
-    with the new. A chat that is not in the middle of an onboarding gets a fresh
-    folder, and the agent asks append-or-replace about the new upload alone."""
-    import io, zipfile
-    from pathlib import Path
-    sid = _start_session(client)
-    sess = _FakeAgentSession.instances[-1]
-    kept = tmp_path / "ws" / "workspace_meta" / "onboarding_source"
-    kept.mkdir(parents=True)
-    (kept / "old.csv").write_text("a,1")
-    sess.working_folder = lambda: str(kept)            # what a fresh session finds
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("new/onboarding_guide.md", "description: x")
-    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
-                    files={"file": ("new.zip", buf.getvalue(), "application/zip")})
-    assert r.status_code == 200, r.text
-    folder = Path(sess.proposed)
-    assert kept not in folder.parents and folder != kept
-    assert (folder / "onboarding_guide.md").exists()
-    assert not (kept / "new").exists()                  # the old copy is untouched
-
-
-def test_a_restored_chat_with_a_mapping_still_adds_to_the_kept_folder(client, agent_env, tmp_path):
-    """The other side: a chat restored after a restart carries its mapping, so a
-    file it adds (a missing guide) belongs with that data."""
-    sid = _start_session(client)
-    sess = _FakeAgentSession.instances[-1]
-    kept = tmp_path / "ws" / "workspace_meta" / "onboarding_source"
-    kept.mkdir(parents=True)
-    sess.state.oa_spec = {"components": []}
-    sess.state.oa_stage = "gates"
-    sess.working_folder = lambda: str(kept)
-    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
-                    files={"file": ("guide.md", b"inputs: Room", "text/markdown")})
-    assert r.status_code == 200, r.text
-    assert (kept / "guide.md").exists() and sess.proposed == str(kept)
-
-
 def test_upload_can_defer_the_mapping_to_a_stream(client, agent_env):
     """Mapping a folder takes minutes and sends nothing meanwhile; networks cut
     requests that stay silent that long (live: 60 s), so the browser's upload
@@ -1520,7 +1460,7 @@ def test_upload_can_defer_the_mapping_to_a_stream(client, agent_env):
     assert r.headers["content-type"].startswith("text/event-stream")
     events = [line.split(": ", 1)[1] for line in r.text.splitlines() if line.startswith("event: ")]
     assert events == ["result", "done"]
-    assert sess.proposed and sess.proposed.endswith("x")   # the stored folder was mapped
+    assert Path(sess.proposed) == Path("/the/working/folder")   # the stored folder was mapped
     # nothing left waiting: a second stream is refused, not re-run
     assert client.get(f"{B}/agent/propose/stream", params={"session_id": sid}).status_code == 409
 
@@ -1532,43 +1472,23 @@ def test_agent_upload_rejects_empty_filename(client, agent_env):
     assert r.status_code in (400, 422)                 # no usable filename
 
 
-def _zip_bytes(entries: dict[str, bytes]) -> bytes:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        for name, data in entries.items():
-            z.writestr(name, data)
-    return buf.getvalue()
-
-
-def test_agent_upload_proposes_from_extracted_folder(client, agent_env):
+def test_an_upload_is_handed_to_the_session_and_its_folder_is_mapped(client, agent_env):
     sid = _start_session(client)
-    payload = _zip_bytes({"proj/model.py": b"print(1)", "proj/data.csv": b"a,b"})
-    r = client.post(f"{B}/agent/upload",
-                    data={"session_id": sid},
-                    files={"file": ("proj.zip", payload, "application/zip")})
+    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
+                    files={"file": ("proj.zip", b"any bytes", "application/zip")})
     assert r.status_code == 200, r.text
     sess = agent_env._SESSIONS[sid]
-    assert sess.proposed and sess.proposed.endswith("proj")
-    assert sess.state.oa_messages[-1][1].startswith("📦 Uploaded")
+    assert sess.uploads == ["proj.zip"]
+    assert Path(sess.proposed) == Path("/the/working/folder")
 
 
-def test_agent_upload_rejects_zip_slip(client, agent_env):
+def test_an_upload_the_session_refuses_is_a_400_with_its_reason(client, agent_env):
     sid = _start_session(client)
-    payload = _zip_bytes({"../evil.txt": b"boom"})
-    r = client.post(f"{B}/agent/upload",
-                    data={"session_id": sid},
-                    files={"file": ("evil.zip", payload, "application/zip")})
+    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
+                    files={"file": ("evil.zip", b"REFUSED", "application/zip")})
     assert r.status_code == 400
     assert "escapes" in r.json()["detail"]
-
-
-def test_agent_upload_accepts_single_non_zip_file(client, agent_env):
-    # A non-.zip file is no longer rejected — it becomes a one-file working folder.
-    sid = _start_session(client)
-    r = client.post(f"{B}/agent/upload",
-                    data={"session_id": sid},
-                    files={"file": ("notes.txt", b"x", "text/plain")})
-    assert r.status_code == 200, r.text
+    assert agent_env._SESSIONS[sid].proposed is None
 
 
 def test_agent_stream_post_body_variant(client, agent_env):
@@ -1686,28 +1606,6 @@ def test_workspace_summaries_carry_created_date_and_protection(client, ws, api_a
     one = client.get(f"{B}").json()
     assert one["created_date"] == "2026-08-21"
     assert one["updated_at"] is not None
-
-
-def test_agent_upload_second_zip_accumulates_into_folder(client, agent_env, tmp_path):
-    import io, zipfile
-    from pathlib import Path
-    sid = _start_session(client)
-    sess = _FakeAgentSession.instances[-1]
-    existing = tmp_path / "work"                        # a prior working folder with data
-    existing.mkdir()
-    (existing / "first.txt").write_text("park one")
-    sess._upload_folder = str(existing)
-
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("park2/config.yml", "x: 2")          # a second folder of data
-    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
-                    files={"file": ("park2.zip", buf.getvalue(), "application/zip")})
-    assert r.status_code == 200, r.text
-    assert (existing / "first.txt").exists()            # original data kept
-    assert (existing / "park2" / "config.yml").exists() # second zip nested in, not replacing
-    assert sess.proposed == str(existing)               # re-proposed on the combined folder
-    assert any("Added `park2.zip`" in m[1] for m in sess.state.oa_messages)
 
 
 def _thin_scenario(ws, wt):

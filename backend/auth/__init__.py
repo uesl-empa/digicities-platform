@@ -5,9 +5,8 @@
 
 The OIDC mechanics — login-URL construction, code→token exchange, refresh,
 payload decoding, expiry math — live in :mod:`backend.auth.keycloak` as pure
-functions over explicit arguments. The Streamlit shell
-(``components/auth.py``) and the optional REST-API dependency
-(``apps/api/auth.py``) are thin glue over these.
+functions over explicit arguments. The optional REST-API dependency
+(``apps/api/auth.py``) is thin glue over these.
 """
 from .keycloak import (
     KeycloakConfig,

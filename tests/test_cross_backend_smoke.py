@@ -50,7 +50,7 @@ def energy_sim_workspace_graph():
     g = rdflib.Graph()
 
     # Core ontology (vendored)
-    core = REPO_ROOT / "services" / "graphdb" / "ontology" / "dici_onto_core.ttl"
+    core = REPO_ROOT / "data" / "ontology" / "dici_onto_core.ttl"
     g.parse(core, format="turtle")
 
     # Workspace TTLs are bundled under demo_workspaces/energy-simulation/ so the

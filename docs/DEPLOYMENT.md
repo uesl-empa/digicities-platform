@@ -36,8 +36,8 @@ REQUIRE_LOGIN=1                                  # plus JWT_SECRET / ADMIN_* (se
 
 To use a **managed/external NextCloud** instead of the bundled one: skip the
 overlay's nextcloud services and set `STORAGE_BACKEND=nextcloud`,
-`NEXTCLOUD_BASE_URL`, and the credentials on the `api` and `streamlit`
-services yourself — the code path is identical.
+`NEXTCLOUD_BASE_URL`, and the credentials on the `api` service yourself.
+The code path is identical.
 
 ### 2. Verify locally BEFORE deploying
 
@@ -133,10 +133,9 @@ project's members see only that project's workspaces:
 its Dockerfile), and `DOMAIN` for automatic HTTPS.
 
 **2. Public surface**: only the `proxy` service (Caddy) is exposed — it
-serves the built React app and proxies `/api` to the api container. Streamlit
-(which runs authless under `AUTH_DISABLED`), Fuseki, Postgres, and NextCloud
-are loopback-only. Do NOT open them: Streamlit and Fuseki would bypass the
-login wall entirely.
+serves the built React app and proxies `/api` to the api container. Fuseki,
+Postgres, NextCloud and the api's own port are loopback-only. Do NOT open
+them: Fuseki would bypass the login wall entirely.
 
 **3. Create the accounts** (admin token from `POST /api/auth/login`):
 

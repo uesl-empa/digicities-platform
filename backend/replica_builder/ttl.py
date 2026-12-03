@@ -3,14 +3,13 @@
 
 """Replica TTL generation, headless.
 
-The three generators that used to read ``st.session_state`` in
-``components/replica_builder/replica_ttl_generator.py`` now take the model
+The three generators take the model
 explicitly: ``instances`` (a list of :class:`~backend.replica_builder.model.
 ComponentInstance`, or anything with the same attributes) and ``links`` (the
 plain link dicts). Attribute-level TTL comes from the long-standing single
 source of truth ``backend.replica_builder.utils.ttl_attribute_helpers``.
 
-Output is byte-for-byte what the Streamlit generator produced.
+Output is byte-for-byte what the former Streamlit generator produced.
 """
 from __future__ import annotations
 

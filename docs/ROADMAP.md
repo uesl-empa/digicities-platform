@@ -3,9 +3,9 @@
 Ideas worth picking up once the platform is stable and running end to end. None of
 these are blockers for the current release. They are grouped roughly by theme.
 
-The guiding direction across all of them: **configuration should happen in the GUI,
-not by editing `.env` and restarting.** The NextCloud connector (sidebar) is the
-first example of this pattern; the items below extend it.
+The guiding direction across all of them: **configuration should happen in the website,
+not by editing `.env` and restarting.** Today the triplestore and the storage backend
+are still set in `.env`; the items below move such settings into the website.
 
 ## 1. Configurable core-ontology source
 
@@ -46,18 +46,18 @@ Suggested phasing:
 2. Per-workspace version pinning and mismatch warnings.
 3. The "from GraphDB" read path.
 
-Implementation fits the same "source selector" pattern as the NextCloud connector: a
-small backend resolver plus a selector in the Ontology Manager.
+Implementation is a "source selector": a small backend resolver, an API endpoint, and a
+selector in the Ontology Manager.
 
-## 2. More GUI connectors
+## 2. Connectors in the website
 
-Follow the NextCloud connector pattern (`backend/workspace/connections.py` + the sidebar
-panel) for other backends, so none of them need env editing:
+Let an administrator set up other backends from the website (an API endpoint plus a
+settings page), so none of them need env editing:
 
 - **GraphDB / triplestore endpoint.** Point the platform at a different GraphDB or
-  Fuseki from the GUI, with a connect-and-test button.
+  Fuseki, with a connect-and-test button.
 - **S3 / object storage** for workspace files (the storage layer already supports fsspec
-  backends; this just needs a GUI to enter credentials).
+  backends; this needs a page to enter credentials).
 
 ## 3. Workspace management
 
@@ -71,12 +71,11 @@ panel) for other backends, so none of them need env editing:
 
 ## 4. Local NextCloud: service-only overlay
 
-The current `docker-compose.nextcloud.yml` overlay starts NextCloud *and* forces the
-Streamlit service into NextCloud-only storage mode (`STORAGE_BACKEND=nextcloud`). With
-the GUI connector, NextCloud is opt-in per session, so that env injection is usually not
-wanted. Add a lightweight overlay that starts only the NextCloud service (and its init
-sidecar) on the same network, leaving the Streamlit env untouched. For now this is done
-by hand:
+The current `docker-compose.nextcloud.yml` overlay starts NextCloud *and* switches the
+`api` service to NextCloud storage (`STORAGE_BACKEND=nextcloud`). To run a local
+NextCloud without changing where workspaces are stored, add a lightweight overlay that
+starts only the NextCloud service (and its init sidecar) on the same network and leaves
+the `api` environment untouched. For now this is done by hand:
 
 ```
 docker compose -f docker-compose.yml -f docker-compose.override.yml \

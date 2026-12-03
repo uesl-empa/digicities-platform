@@ -3,7 +3,7 @@
 
 """ScenarioDraft — the serializable input contract of the full scenario emitter.
 
-The Streamlit Scenario Builder accumulates a scenario across ``st.session_state``
+A scenario builder UI accumulates a scenario under these session
 keys (``scenario_name``, ``scenario_components``, ``scenario_links``,
 ``required_attributes``, ``ttl_specificity``, ``current_workspace``,
 ``selected_requirements``). This dataclass captures exactly that shape as plain
@@ -24,8 +24,7 @@ consumed — this is deliberately not a re-modelling:
 
 Constructors:
 
-* :meth:`from_session_state` — used by the Streamlit shim; reads the exact
-  session keys the old ``generate_full_ttl()`` read.
+* :meth:`from_session_state` — reads those session keys from any mapping.
 * :meth:`from_request` — used by ``apps/api/scenario.py``; normalizes request
   dicts (drops ``None`` fields, defaults labels) and validates that every
   component carries the ``type`` the full emitter requires.
@@ -62,8 +61,8 @@ class ScenarioDraft:
     # ── constructors ──────────────────────────────────────────────────────
     @classmethod
     def from_session_state(cls, state: Mapping[str, Any]) -> "ScenarioDraft":
-        """Build a draft from Streamlit session state (or any mapping with the
-        same keys). Mirrors exactly what ``generate_full_ttl()`` used to read."""
+        """Build a draft from a mapping with the session keys named in the
+        module docstring."""
         current_workspace = state.get("current_workspace")
         workspace_id = current_workspace["id"] if current_workspace else "default_workspace"
         workspace_name = current_workspace["name"] if current_workspace else "Default Workspace"

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
-"""Data Products endpoints — the same listings the Streamlit Data Products tab shows.
+"""Data Products endpoints: product listings, one processed product, one resource.
 
 Reuses ``backend.data_products`` (the Phase 5 headless processor + analyzer):
 private products come from the workspace's ``private_data_products/`` via its

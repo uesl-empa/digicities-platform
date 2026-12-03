@@ -4,7 +4,7 @@
 
 Since ontology 0.10.0 the core names no domain, and each domain is a module
 beside it (energy first). The vendored layout, the same in both copies
-(``data/ontology/`` and ``services/graphdb/ontology/``)::
+(``data/ontology/``)::
 
     dici_onto_core.ttl
     modules/<name>/dici_onto_<name>.ttl

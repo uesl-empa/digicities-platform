@@ -1,8 +1,8 @@
 # 08 — Local NextCloud (optional)
 
-By default the platform stores files on the local filesystem under `data/`. That's fine for scripting, but the browser-based Streamlit UI can only show files through download buttons — you can't just "open a folder" from inside a container.
+By default the platform stores files on the local filesystem under `data/`. That's fine for scripting on your own machine. On a server, users cannot see the server's disk.
 
-If you'd rather have a real file browser — drag-and-drop uploads, previews, sharing — the stack ships with an optional NextCloud overlay. When you enable it, every TTL, every timeseries, every mapping the UI writes goes into NextCloud's WebDAV tree, which you can browse at `http://localhost:8080`.
+If you'd rather have a real file browser (drag-and-drop uploads, previews, sharing), the stack ships with an optional NextCloud overlay. When you enable it, every TTL, every timeseries, every mapping the platform writes goes into NextCloud's WebDAV tree, which you can browse at `http://localhost:8080`.
 
 ## 1. Enable the NextCloud overlay
 
@@ -24,7 +24,7 @@ NEXTCLOUD_BASIC_USERNAME=admin
 NEXTCLOUD_BASIC_PASSWORD=admin
 ```
 
-That's the only `.env` change needed. The overlay file itself injects `STORAGE_BACKEND=nextcloud`, `NEXTCLOUD_BASE_URL=http://nextcloud:80`, and the credentials above into the Streamlit container automatically — no manual wiring.
+That's the only `.env` change needed. The overlay file itself injects `STORAGE_BACKEND=nextcloud`, `NEXTCLOUD_BASE_URL=http://nextcloud:80`, and the credentials above into the `api` container automatically. No manual wiring.
 
 ## 2. Bring the stack up
 
@@ -38,7 +38,7 @@ Check the whole stack is healthy:
 
 ```bash
 docker compose ps
-# should show digicities-fuseki, digicities-nextcloud, digicities-streamlit
+# should show digicities-fuseki, digicities-nextcloud, digicities-api
 curl -I http://localhost:8080/status.php
 ```
 
@@ -64,24 +64,26 @@ Output includes a NextCloud section like:
 
 After this step the workspace contains:
 
-| NextCloud path | What it is | Where it shows up in Streamlit |
+| NextCloud path | What it is | Where the platform reads it |
 |---|---|---|
-| `/workspace_demo/ontology/extensions/alpine_village_extension.ttl` | 5 alpine-specific classes + 1 property on top of `dici_onto_core` | **Ontology Manager** → load this extension to see the classes |
-| `/workspace_demo/private_data_products/building_a_electricity_demand/` | 168 h of hourly demand CSV + manifest | **Data Products** → renders as a line chart |
-| `/workspace_demo/private_data_products/pv_a_generation/` | 168 h of PV generation CSV + manifest | **Data Products** → compare against demand |
-| `/workspace_demo/private_data_products/alpine_village_map/` | 7-point GeoJSON of component locations | **Data Products** → opens in the Folium map renderer |
+| `/workspace_demo/ontology/extensions/alpine_village_extension.ttl` | 5 alpine-specific classes + 1 property on top of `dici_onto_core` | **Ontology Manager** (`…/ontology/…` endpoints) |
+| `/workspace_demo/private_data_products/building_a_electricity_demand/` | 168 h of hourly demand CSV + manifest | `GET …/data-products` |
+| `/workspace_demo/private_data_products/pv_a_generation/` | 168 h of PV generation CSV + manifest | `GET …/data-products` |
+| `/workspace_demo/private_data_products/alpine_village_map/` | 7-point GeoJSON of component locations | `GET …/data-products` |
+
+(`…` stands for `/api/workspaces/{id}`; see [`apps/api/README.md`](../apps/api/README.md).)
 
 The seed is idempotent — re-running `start_tutorial.py` safely overwrites existing files. If you want to skip just the seed step (for instance because you're testing something else), pass `--no-nextcloud`.
 
-## 4. Verify in the UI
+## 4. Verify
 
-Open Streamlit at http://localhost:8501 and expand **📊 System Status** in the left sidebar.
+Ask the API where workspaces are stored:
 
-- **💾 Storage** should now show `Backend: nextcloud` and a clickable link to `http://localhost:8080/`.
-- **🧩 Optional services** should show `NextCloud storage: ✅ configured` with a browse link.
-- The **Data Viewer and Uploader** module in the main area is no longer greyed out.
+```bash
+curl http://localhost:8000/api/storage
+```
 
-Upload a file through the UI, then switch to http://localhost:8080 and navigate to **Files → workspace_demo/** — the file is right there.
+The answer should say `"backend": "nextcloud"`. Then create a workspace or save something in the website, switch to http://localhost:8080 and look under **Files**: the workspace's files are there.
 
 ## Credentials — what you need to know
 
@@ -111,7 +113,7 @@ and `docker compose up -d --force-recreate nextcloud` again. `./data/nextcloud/`
 ## Troubleshooting
 
 **`init` container exits with `ERROR: WebDAV never returned 200`.**
-NextCloud's `/status.php` comes up before user setup finishes, but the init script keeps polling — so this only fires if setup genuinely fails. Usually the trusted-domains list is wrong: from the sibling Streamlit/init container the Host header is `nextcloud`, which must be listed. Check:
+NextCloud's `/status.php` comes up before user setup finishes, but the init script keeps polling — so this only fires if setup genuinely fails. Usually the trusted-domains list is wrong: from the sibling api/init container the Host header is `nextcloud`, which must be listed. Check:
 
 ```bash
 docker exec -u www-data digicities-nextcloud php occ config:system:get trusted_domains
@@ -125,17 +127,17 @@ docker exec -u www-data digicities-nextcloud \
 docker compose --profile nextcloud up -d --force-recreate nextcloud-init
 ```
 
-**Data Viewer module still says "Nextcloud not configured" after switching `.env`.**
-Streamlit only reads env at container start, and adding `COMPOSE_FILE` to `.env` changes how Docker Compose *constructs* the project — so a simple restart isn't enough. Force a recreate so the Streamlit container picks up the NextCloud env the overlay injects:
+**`/api/storage` still says local after switching `.env`.**
+The API only reads env at container start, and adding `COMPOSE_FILE` to `.env` changes how Docker Compose *constructs* the project, so a simple restart isn't enough. Force a recreate so the `api` container picks up the NextCloud env the overlay injects:
 
 ```bash
-docker compose up -d --force-recreate streamlit
+docker compose up -d --force-recreate api
 ```
 
 Confirm the env is live:
 
 ```bash
-docker exec digicities-streamlit printenv | grep NEXTCLOUD
+docker exec digicities-api printenv | grep NEXTCLOUD
 ```
 
 You should see `NEXTCLOUD_BASE_URL`, `NEXTCLOUD_BASIC_USERNAME`, `NEXTCLOUD_BASIC_PASSWORD`, and `STORAGE_BACKEND=nextcloud`.

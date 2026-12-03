@@ -141,14 +141,16 @@ the thin one with every referenced value filled in from the replica.
 ### Assumption
 
 An assumption is a reason for changing values in a scenario, for example "all
-setpoints rise by 1 °C". Today it is applied, not stored: the Streamlit
-Assumptions module turns it into a thin variant scenario (overrides plus
-`basedOn` the baseline). The core has an `Assumption` class, but scenarios do
-not yet link to an assumption node. See
+setpoints rise by 1 °C". Today it is applied, not stored: you build a thin
+variant scenario (overrides plus `basedOn` the baseline) that carries the
+changed values. The core has an `Assumption` class, but scenarios do not yet
+link to an assumption node, and the platform has no module that applies an
+assumption for you (the Assumptions module went with the Streamlit app). See
 [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
-- **Lives in:** the overrides of the thin scenario it produced.
-- **Created by:** the Assumptions module in the Streamlit app.
+- **Lives in:** the overrides of the thin scenario that carries it.
+- **Created by:** the **Scenario Builder** or the agent, as overrides in a
+  variant scenario.
 
 ### Service
 

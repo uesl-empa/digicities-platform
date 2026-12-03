@@ -2,7 +2,7 @@
 
 You've heard about Digicities. You want to see what it does. You don't want to read a manual.
 
-This guide gets you from zero to "I see what this is" in ten minutes. No coding. No RDF knowledge. No SPARQL. Just clicks.
+This guide gets you from zero to "I see what this is" in ten minutes. No coding. No RDF knowledge. No SPARQL. A few terminal commands, then clicks.
 
 > 📘 This is a light no-code tour of the **energy-simulation** demo. It ends by
 > pointing you at the fully-tested end-to-end pipeline (build a scenario, submit it
@@ -13,13 +13,14 @@ This guide gets you from zero to "I see what this is" in ten minutes. No coding.
 
 ## Before you start
 
-You need three things:
+You need four things:
 
 - **Docker Desktop** installed and running. ([Get it here](https://www.docker.com/products/docker-desktop/) if you don't have it.)
 - **Git** installed. ([Get it here](https://git-scm.com/downloads).)
+- **Node.js** installed, to run the website. ([Get it here](https://nodejs.org/).)
 - A terminal. PowerShell on Windows, Terminal on macOS/Linux.
 
-That's it. You don't need Python or any libraries. Everything runs inside Docker.
+That's it. You don't need Python or any libraries. The platform runs inside Docker; the website runs with Node.js.
 
 ---
 
@@ -29,11 +30,12 @@ In your terminal, go to wherever you keep your projects and run:
 
 ```bash
 git clone https://github.com/uesl-empa/digicities-platform.git
+git clone https://github.com/uesl-empa/digicities-frontend.git
 cd digicities-platform
 cp .env.example .env
 ```
 
-The `cp` copies a default config. You don't need to edit it.
+The first repo is the platform (database and REST API). The second is the website. The `cp` copies a default config. You don't need to edit it.
 
 ---
 
@@ -45,7 +47,7 @@ Still in the same terminal:
 docker compose up -d
 ```
 
-Docker pulls the images and starts three services. **This takes 2-3 minutes the first time** because it's downloading several hundred megabytes. After that it's instant.
+Docker pulls the images and starts the services. **This takes 2-3 minutes the first time** because it's downloading several hundred megabytes. After that it's instant.
 
 When it's done, your terminal returns to a prompt. Check everything is healthy:
 
@@ -53,15 +55,27 @@ When it's done, your terminal returns to a prompt. Check everything is healthy:
 docker compose ps
 ```
 
-You should see all three services as `healthy`:
+You should see these services running:
 
 | Service | What it is | URL |
 |---|---|---|
-| `digicities-streamlit` | The web app you'll use | http://localhost:8501 |
-| `digicities-fuseki` | The knowledge graph database | http://localhost:3030 (admin/admin) |
-| `digicities-fuseki-init` | A one-shot setup helper (will show "exited 0") | n/a |
+| `digicities-api` | The REST API the website talks to | http://localhost:8000/docs |
+| `digicities-fuseki` | The knowledge graph database | http://localhost:3030 |
+| `digicities-postgres` | A small database holding the workspace list | n/a |
+| `digicities-demo-energy-simulator` | The demo model used at the end of this tour | http://localhost:5001 |
+| `digicities-fuseki-init` | A one-shot setup helper (exits when done) | n/a |
 
 If any show as "starting" or "unhealthy", wait 30 seconds and try `docker compose ps` again.
+
+Now start the website, in a second terminal:
+
+```bash
+cd digicities-frontend
+npm ci
+npm run dev
+```
+
+`npm ci` downloads the website's libraries the first time. `npm run dev` keeps running and serves the website on port 5173.
 
 ---
 
@@ -69,11 +83,11 @@ If any show as "starting" or "unhealthy", wait 30 seconds and try `docker compos
 
 Open your browser and go to:
 
-**http://localhost:8501**
+**http://localhost:5173**
 
-You'll see a page titled **"Your Workspaces"** with a bundled demo card: **"Energy Simulation (demo)"** (at [`demo_workspaces/`](../demo_workspaces/)). This tour uses it. `docker-compose.override.yml` mounts `./demo_workspaces` into the container automatically.
+You'll see a page titled **"Workspaces"** with the bundled demo: **"Energy Simulation (demo)"** (at [`demo_workspaces/`](../demo_workspaces/)). This tour uses it. `docker-compose.override.yml` mounts `./demo_workspaces` into the container automatically.
 
-If you'd rather work against your own usecase repos instead of the demo, edit `docker-compose.override.yml` and change `./demo_workspaces` to point at the parent directory of your usecases (e.g. `../usecases`). Then `docker restart digicities-streamlit`.
+If you'd rather work against your own usecase repos instead of the demo, set `USECASES_HOST_PATH` in `.env` to the parent directory of your usecases (e.g. `USECASES_HOST_PATH=../usecases`). Then run `docker compose up -d` again.
 
 ---
 
@@ -83,11 +97,11 @@ This is where you actually look at the platform.
 
 ### 📂 Open the workspace
 
-Click the green **"Open"** button on the Energy Simulation card. You're now "inside" that workspace. The sidebar on the left lists modules you can use.
+Open the Energy Simulation workspace from the list. You're now "inside" that workspace. The sidebar on the left lists modules you can use.
 
 ### 🔬 Look at the data: Digital Replica Explorer
 
-In the sidebar, find **"Digital Replica Explorer"** (or "Component Explorer"). Click it. You'll see a list of component types. At the top should be **"Building (4 instances)"**.
+In the sidebar, find **"Digital Replica Explorer"**. Click it. You'll see a list of component types, with **Building** (4 instances) among them.
 
 Click Building. You'll see a table with four rows, one per building, and columns for each attribute (floor area, building age, number of floors, heating supply, ...):
 
@@ -102,11 +116,11 @@ Click Building. You'll see a table with four rows, one per building, and columns
 
 ### 🌐 Look at the schema: Ontology Manager
 
-Click **"Ontology Manager"** in the sidebar. Then click the green **"Load Extensions"** button.
+Click **"Ontology Manager"** in the sidebar.
 
-You'll see a file called `energy_sim_extension.ttl`. That's the *vocabulary* the building data uses. Definitions like "what's a Building?", "what's a GroundFloorArea attribute, and what unit does it default to?". Click on it to expand.
+You'll see the workspace's extension, `energy_sim_extension.ttl`. That's the *vocabulary* the building data uses. Definitions like "what's a Building?", "what's a GroundFloorArea attribute, and what unit does it default to?".
 
-> 🧠 **What you're seeing**: the schema (the rules) that the data follows. You can edit it from this UI to add new types. For now, just notice that the platform separates *what the words mean* (schema) from *what's true about each building* (data).
+> 🧠 **What you're seeing**: the schema (the rules) that the data follows. You can edit it from the website to add new types. For now, just notice that the platform separates *what the words mean* (schema) from *what's true about each building* (data).
 
 ### 🧪 Look at the what-ifs: Scenario Builder
 
@@ -132,7 +146,7 @@ Everything above is the *inputs*. The energy-simulation demo also ships a **full
 Digital replica  →  Scenario  →  Convert  →  Submit  →  Results dashboard
 ```
 
-You drive it from **API Data Submission**: the bundled **`demo_energy_simulator`** service auto-registers (no setup), you pick a scenario and **Convert** it to the service's payload, then **Submit** to get annual heating / hot-water / electricity estimates per building.
+You drive it from **API Data Submission**: the bundled **`demo_energy_simulator`** service is already listed (no setup), you pick a scenario and **Convert** it to the service's payload, then **Submit** to get annual heating / hot-water / electricity estimates per building.
 
 👉 The click-by-click walkthrough is **Pipeline 1** in [`GETTING_STARTED.md`](GETTING_STARTED.md).
 
@@ -155,7 +169,7 @@ Plus a couple of things you didn't have to touch yet:
 
 ```
   ├── Convert a spreadsheet into workspace data   (Replica Builder)
-  └── Layer numeric assumptions onto attributes   (Assumptions Module, archived)
+  └── Onboard a folder of model code and data     (Onboarding Agent)
 ```
 
 Each is one click in the sidebar when you're ready.
@@ -164,7 +178,7 @@ Each is one click in the sidebar when you're ready.
 
 ## What's a workspace, really?
 
-A workspace is **a folder of files** describing one project: your district, your wind farm, your building portfolio, whatever. The platform reads the folder and gives you the UI you just clicked through.
+A workspace is **a folder of files** describing one project: your district, your wind farm, your building portfolio, whatever. The platform reads the folder and the website shows it as the pages you just clicked through.
 
 The folder layout is:
 
@@ -205,7 +219,7 @@ cd digicities-platform
 docker compose down
 ```
 
-That stops all three services. Your data stays in Docker volumes. `docker compose up -d` brings everything back exactly as you left it.
+That stops the services. Your data stays in Docker volumes. `docker compose up -d` brings everything back exactly as you left it.
 
 To completely remove everything (data included):
 
@@ -219,11 +233,12 @@ docker compose down -v
 
 | Symptom | Try this |
 |---|---|
-| `http://localhost:8501` doesn't load | Run `docker compose ps`. All services should say "healthy". If "starting", wait 30 seconds. If "unhealthy", run `docker compose logs streamlit` and look at the last 20 lines. |
-| "Your Workspaces" page is empty | Confirm `demo_workspaces/energy-simulation/` exists in your clone (it ships with the repo). Confirm `docker-compose.override.yml` still has the `./demo_workspaces:/app/data/usecases` line and the `USECASES_DIR` env var. Restart Streamlit: `docker restart digicities-streamlit`. |
-| "Module not found" error in the UI | Container was built before some dependency was added. Run `docker compose build streamlit && docker compose up -d`. |
-| Digital Replica Explorer says "No component types with instances" | Open the workspace first by clicking *📂 Open* on the card. That triggers the data load into Fuseki. Then go to Digital Replica Explorer. |
-| Port already in use | Another stack is using port 8501 or 3030. Stop it: `docker ps` to find it, `docker stop <name>`. |
+| `http://localhost:5173` doesn't load | Check that `npm run dev` is still running in its terminal. |
+| The website loads but shows an error or no data | The API is not answering. Run `docker compose ps`. `digicities-api` should say "healthy". If "starting", wait 30 seconds. If "unhealthy", run `docker compose logs api` and look at the last 20 lines. |
+| The "Workspaces" page is empty | Confirm `demo_workspaces/energy-simulation/` exists in your clone (it ships with the repo). Restart the API: `docker restart digicities-api`. |
+| `ModuleNotFoundError` in the API logs | The image was built before a dependency was added. Run `docker compose build api && docker compose up -d`. |
+| Digital Replica Explorer shows no component types | Go back to the workspace list and open the workspace again. Opening it loads the data into Fuseki. Then go to Digital Replica Explorer. |
+| Port already in use | Another stack is using port 8000, 3030 or 5432. Stop it: `docker ps` to find it, `docker stop <name>`. |
 
 ---
 

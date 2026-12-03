@@ -2,8 +2,8 @@
 # Copyright © 2026, Empa, James Allan, Reto Fricker
 
 """backend.scenario_builder.requirements — the service-template constraint
-extraction the Scenario Builder runs on (ported verbatim from the Streamlit
-layer; these pin the behaviour the emitter's completeness gate depends on)."""
+extraction the Scenario Builder runs on (these pin the behaviour the
+emitter's completeness gate depends on)."""
 from __future__ import annotations
 
 from backend.scenario_builder.requirements import (

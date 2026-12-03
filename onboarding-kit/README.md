@@ -23,7 +23,7 @@ python -m onboarding_agent.folder_check <your folder>
 2. **Clone and run the Digicities ecosystem.** Clone the `digicities-platform`
    repo next to it and bring it up:
    ```bash
-   cp .env.example .env && docker compose up -d   # Fuseki :3030 + Streamlit :8501
+   cp .env.example .env && docker compose up -d   # Fuseki :3030 + REST API :8000
    ```
 3. **Point your agent at both** — the Digicities ecosystem and your working
    folder. It reads `AGENTS.md` and drives the onboarding.

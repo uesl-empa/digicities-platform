@@ -7,9 +7,8 @@ The flagship is the round trip: ReplicaDraft → 6-row-header workbook →
 ``process_excel_to_ttl`` (the ONE workbook parser) → TTL → backend
 graph_loader parse-back → the same model. Around it: the instance-URI rules,
 instance/link CRUD on plain lists, the attribute rules distilled out of the
-form widgets, the TTL generators with explicit model args, draft dict round
-trips, and the shim-identity guarantees (old import paths hand back the
-backend objects).
+form widgets, the TTL generators with explicit model args, and draft dict
+round trips.
 """
 from __future__ import annotations
 
@@ -460,51 +459,6 @@ def test_draft_from_request_validates():
 # Shims: old import paths hand back the backend objects (Phase-4b style)
 # ---------------------------------------------------------------------------
 
-def test_replica_shim_identity():
-    pytest.importorskip("streamlit")
-    import components.replica_builder.replica_instance_manager as im
-    import components.replica_builder.replica_link_manager as lm
-    import components.replica_builder.replica_ttl_generator as tg
-    import components.replica_builder.replica_graph_loader as gl
-    import components.replica_builder.replica_ontology_loader as ol
-
-    assert im.ComponentInstance is model.ComponentInstance
-    assert im.generate_instance_uri is model.generate_instance_uri
-    assert lm.DEFAULT_LINK_PROPERTIES is model.DEFAULT_LINK_PROPERTIES
-
-    assert tg.validate_ttl is bttl.validate_ttl
-    assert tg.generate_instance_ttl is bttl.generate_instance_ttl
-    assert tg.generate_attribute_ttl is bttl.generate_attribute_ttl
-
-    from backend.replica_builder import graph_loader as bgl
-    assert gl.parse_single_attribute is bgl.parse_single_attribute
-    assert gl.parse_instances_from_graph is bgl.parse_instances_from_graph
-    assert gl.parse_attributes_from_graph is bgl.parse_attributes_from_graph
-    assert gl.convert_to_replica_instances is bgl.convert_to_replica_instances
-
-    from backend.replica_builder import ontology_queries as boq
-    assert ol.ComponentClass is boq.ComponentClass
-    assert ol.AttributeClass is boq.AttributeClass
-    assert ol.extract_local_name is boq.extract_local_name
-    assert ol.get_common_qudt_units is boq.get_common_qudt_units
-
-
-def test_excel_importer_shim_delegates_to_backend(tmp_path, monkeypatch):
-    """The old ``parse_excel_file`` name still works but is now the backend
-    converter path — same instances as calling the backend directly."""
-    pytest.importorskip("streamlit")
-    from components.replica_builder import replica_excel_importer as imp
-
-    draft = _flagship_draft()
-    xlsx = tmp_path / "replica.xlsx"
-    build_workbook(draft, xlsx)
-    schema = declare_workbook(xlsx, tmp_path / "ws")
-    # The active workspace's extension, as the Streamlit session would supply it.
-    monkeypatch.setattr(imp, "_workspace_ontology", lambda: schema)
-
-    got = imp.parse_excel_file(str(xlsx), PROJ, "default")
-    _, expected = import_workbook(str(xlsx), PROJ, "default", ontology=schema)
-    assert got == {"instances": [inst.to_dict() for inst in expected]}
 
 
 # ---------------------------------------------------------------------------

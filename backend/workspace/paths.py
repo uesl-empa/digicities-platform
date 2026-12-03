@@ -9,9 +9,7 @@ The app usually runs in Docker, where the workspace root is a bind mount
 helpers resolve a workspace's on-disk location and translate it to the host
 path the user can actually open.
 
-Headless: no Streamlit. The Streamlit shell (``components.workspace_selector``)
-adds the session-state shortcut (the live ``workspace_context``) on top of
-``resolve_workspace_local_path``.
+Headless: no UI dependency.
 """
 from __future__ import annotations
 

@@ -1,9 +1,8 @@
 # Overlay: replace the default Apache Jena Fuseki triplestore with Ontotext
 # GraphDB Free.
 #
-# Why use it? GraphDB Free has a richer Workbench UI, optional inference,
-# and Sesame-style features the Streamlit app's GraphDB-flavoured panels
-# expect. The trade-off: proprietary EULA (see NOTICE) — not OSI-approved.
+# Why use it? GraphDB Free has a richer Workbench UI and optional inference.
+# The trade-off: proprietary EULA (see NOTICE) — not OSI-approved.
 #
 # To enable, add to .env:
 #
@@ -54,18 +53,6 @@ services:
     entrypoint: ["/bin/sh", "/init/init.sh"]
     restart: "no"
 
-  streamlit:
-    environment:
-      TRIPLESTORE_BACKEND: graphdb
-      GRAPHDB_URL: http://graphdb:7200
-    # Replace (not merge) the base streamlit depends_on. The base file makes
-    # streamlit depend on `fuseki`, but fuseki is profile-disabled above — a
-    # merged depends_on would then reference an undefined service and Compose
-    # rejects the project. `!override` swaps the whole map for graphdb only.
-    depends_on: !override
-      graphdb:
-        condition: service_healthy
-
   api:
     environment:
       TRIPLESTORE_BACKEND: graphdb
@@ -73,8 +60,9 @@ services:
       # (apps/api/deps.py), so both must point at GraphDB here.
       GRAPHDB_URL: http://graphdb:7200
       FUSEKI_URL: http://graphdb:7200
-    # Same reason as streamlit above: fuseki is profile-disabled, so the base
-    # depends_on must be replaced wholesale, not merged.
+    # Replace (not merge) the base depends_on. The base file makes the api
+    # depend on `fuseki`, which is profile-disabled above: a merged depends_on
+    # would reference an undefined service and Compose rejects the project.
     depends_on: !override
       graphdb:
         condition: service_healthy

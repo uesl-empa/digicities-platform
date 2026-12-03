@@ -4,10 +4,10 @@
 """CLI for the Replica Builder's Excel-to-TTL conversion.
 
 Lets partners convert a filled-in Digicities ingestion workbook to TTL without
-opening the Streamlit UI. Designed to run inside the platform's Streamlit
+opening the website. Designed to run inside the platform's ``api``
 container so the only dependency on the partner's side is Docker:
 
-    docker exec digicities-streamlit \\
+    docker exec digicities-api \\
         python -m backend.replica_builder.cli \\
         /app/data/usecases/<workspace>/ingestion/input/<your_workbook>.xlsx \\
         --ontology-dir /app/data/usecases/<workspace>/ontology

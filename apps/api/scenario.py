@@ -5,8 +5,7 @@ scenario TTL and save it under scenarios/. Two builds share one endpoint
 (issue #17): a reference-only spec uses the thin ``build_scenario_ttl``
 (usedInScenario + ComponentLink edges); as soon as any component carries
 ``attributes``/``nested_properties`` the request becomes a full ScenarioDraft
-and goes through ``backend.scenario_builder.emitter.generate_full_ttl`` — the
-same emitter the Streamlit Scenario Builder uses.
+and goes through ``backend.scenario_builder.emitter.generate_full_ttl``.
 """
 from __future__ import annotations
 
@@ -209,8 +208,7 @@ class PushReq(BaseModel):
 @router.post("/push")
 def push(req: PushReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
     """Append a saved scenario to the <scenarios> named graph, so other
-    modules (Convert tab, explorers) see it without reprovisioning — the
-    Streamlit builder's 'upload to graph' button."""
+    modules (Convert tab, explorers) see it without reprovisioning."""
     from backend.scenario_builder.publish import push_scenario_to_graph
 
     p = ws_root(ctx) / "scenarios" / req.name
@@ -353,8 +351,8 @@ def validate(spec: ValidateSpec, ctx: WorkspaceContext = Depends(get_ctx)) -> di
              for c in spec.components]
     _attach_graph_attributes(ctx, [c for c in comps
                                    if requirements_for(c["type"], required, schema)])
-    # The Streamlit builder injects URI/label as synthetic attributes on add
-    # (templates reference them via e.g. Building.URI); mirror that here so
+    # URI/label are injected as synthetic attributes
+    # (templates reference them via e.g. Building.URI), so
     # they never show up as missing.
     for comp in comps:
         comp["attributes"].setdefault("URI", {"value": comp["uri"]})

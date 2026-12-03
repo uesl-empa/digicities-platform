@@ -17,23 +17,27 @@ It runs `docker compose up -d`, waits for Fuseki to be healthy, creates the `wor
 From the repo root:
 
 ```bash
-cp .env.example .env      # local-dev defaults; AUTH_DISABLED=true by default
+cp .env.example .env      # local-dev defaults; no login needed
 docker compose up -d
 ```
 
-This starts two containers:
+This starts these containers:
 
 | Service | Port | What it does |
 |---|---|---|
 | `digicities-fuseki` | `3030` | Apache Jena Fuseki (the default triplestore) |
-| `digicities-streamlit` | `8501` | The main Streamlit UI |
+| `digicities-api` | `8000` | The REST API the website talks to |
+| `digicities-postgres` | `5432` | Database for the workspace list |
+| `digicities-demo-energy-simulator` | `5001` | The bundled demo model |
+
+The notebooks only need Fuseki.
 
 Check they came up healthy:
 
 ```bash
 docker compose ps
 curl http://localhost:3030/$/ping                    # Fuseki: 'pong'
-curl -I http://localhost:8501                        # HTTP/1.1 200
+curl http://localhost:8000/health                    # the REST API
 ```
 
 Fuseki is the default triplestore (`http://fuseki:3030` inside the Docker network). To use
@@ -50,15 +54,16 @@ pip install -e .
 pip install jupyter
 ```
 
-Alternatively, use the Streamlit container's Python:
+Alternatively, use the `api` container's Python, which already has the backend's dependencies. Jupyter is not in the image, so install it first:
 
 ```bash
-docker exec -it digicities-streamlit bash
+docker exec -it digicities-api bash
 cd /app
+pip install jupyter
 jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root
 ```
 
-Then forward port 8888 to your host.
+Port 8888 is not published by the compose file, so you have to publish it yourself to reach Jupyter from your host.
 
 ## 3. Point Python at the triplestore
 
@@ -94,12 +99,12 @@ from backend.workspace.graphdb_provisioning import create_repository, upload_ttl
 create_repository("workspace_demo", "Digicities tutorial sandbox")
 
 # Core ontology → default graph (bare "" target = the dataset's default graph).
-with open("services/graphdb/ontology/dici_onto_core.ttl", encoding="utf-8") as f:
+with open("data/ontology/dici_onto_core.ttl", encoding="utf-8") as f:
     upload_ttl_to_graph("workspace_demo", "", f.read(), replace=True)
 
 # The domain modules, added beside it (the village's classes are in the energy module).
 import glob
-for module in sorted(glob.glob("services/graphdb/ontology/modules/*/dici_onto_*.ttl")):
+for module in sorted(glob.glob("data/ontology/modules/*/dici_onto_*.ttl")):
     with open(module, encoding="utf-8") as f:
         upload_ttl_to_graph("workspace_demo", "", f.read(), replace=False)
 

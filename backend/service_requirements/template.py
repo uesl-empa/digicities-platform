@@ -224,7 +224,7 @@ def entries_from_path_tree(
     links_from: Optional[Dict[str, str]] = None,
 ) -> List[ComponentEntry]:
     """Component entries from (component_type, path, parent_path, attributes)
-    rows — the path-keyed shape of the Streamlit builder, where the YAML path
+    rows — the path-keyed shape, where the YAML path
     is the identity. Several entries of the same type may coexist under
     different paths (two Building blocks, say). ``attributes`` is a list
     (all Static) or a dict ``{name: [flavors]}``.

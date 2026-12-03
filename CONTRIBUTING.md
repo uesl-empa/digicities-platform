@@ -14,7 +14,7 @@ docker compose up -d
 Verify the stack is healthy:
 
 ```bash
-curl -I http://localhost:8501                         # HTTP/1.1 200
+curl http://localhost:8000/health                     # the REST API
 curl http://localhost:3030/$/ping                     # Fuseki: 'pong' (GraphDB overlay: :7201)
 ```
 
@@ -22,9 +22,11 @@ If you plan to edit Python, also install the project locally:
 
 ```bash
 conda create -n digicities python=3.11 && conda activate digicities
-pip install -r requirements.txt
+pip install -r requirements.txt -r apps/api/requirements.txt
 pip install -e .
 ```
+
+The website is a separate repo, [`digicities-frontend`](https://github.com/uesl-empa/digicities-frontend). Run `npm ci && npm run dev` there to see your change in the browser (http://localhost:5173).
 
 ### Working with notebooks
 
@@ -41,33 +43,31 @@ That's it. `git add` on any `.ipynb` will now strip outputs and execution counts
 
 The layout is documented in [`AGENTS.md`](AGENTS.md) (the repo map). The two things worth internalising before you start:
 
-- **`backend/` is the source of truth** for logic. Pure Python, no Streamlit imports. Add new functionality here first.
-- **`apps/streamlit/components/` is the UI.** Thin shells that import from `backend/` and add session-state and widgets. Don't put logic here that isn't obviously UI-only.
+- **`backend/` is the source of truth** for logic. Pure Python, no user-interface or web-framework imports. Add new functionality here first.
+- **`apps/api/` is the REST API.** Thin routers that resolve the workspace, call `backend/` and return JSON. Don't put logic there. The user interface is the website in `digicities-frontend`; this repo has none.
 
-If you're adding a feature and it doesn't need `st.*` to work, it belongs in `backend/`.
+If a feature works without an HTTP request, it belongs in `backend/`.
 
-## Smoke-testing a change
-
-We don't have a dedicated test suite yet. The tutorial notebooks are the de-facto regression tests. They exercise the full stack end-to-end against the Docker services.
+## Testing a change
 
 Before opening a PR:
 
 ```bash
-# 1. Stack is up
+# 1. The test suite passes (tests that need running services are skipped by default)
+python -m pytest -q
+
+# 2. Stack is up and the API answers
 docker compose up -d
+curl http://localhost:8000/health
 
-# 2. Full import + app load works
-docker exec digicities-streamlit python -c "import apps.streamlit.app"
-curl -I http://localhost:8501      # HTTP/1.1 200
-
-# 3. All tutorial notebooks run end-to-end
-cd tutorial
-for nb in 01_*.ipynb 02_*.ipynb 03_*.ipynb 04_*.ipynb 05_*.ipynb 06_*.ipynb; do
-  jupyter nbconvert --to notebook --execute "$nb" --output /tmp/executed.ipynb
-done
+# 3. Optional: the user's path in every workspace, through the API the website uses.
+#    It also asks the onboarding agent a question, so the agent must be mounted.
+python scripts/smoke_check.py http://localhost:8000
 ```
 
-If you changed something in `backend/graphdb/`, also re-run Alpine Village's upload/query path from notebook 01. If you changed an assumption engine, re-run notebook 04.
+If you added, changed or removed an API route, regenerate `apps/api/openapi.json` as the docstring of `tests/test_openapi_contract.py` says.
+
+If you changed something in `backend/graphdb/`, also re-run Alpine Village's upload/query path from tutorial notebook 01.
 
 ## Commit and PR conventions
 
@@ -89,7 +89,7 @@ Likely to merge quickly:
 
 Discuss first:
 
-- Large refactors of `apps/streamlit/components/`.
+- Changes to the REST API's routes (they are a published contract, see `apps/api/openapi.json`).
 - Changes to the ontology schema.
 - New top-level directories or packaging changes.
 

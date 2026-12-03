@@ -122,11 +122,14 @@ def test_the_route_wants_the_id_typed_back(client):
 
 def test_the_route_clears_and_closes_the_workspaces_chats(client, monkeypatch):
     c, cleared = client
+    closed = []
     monkeypatch.setattr(api_agent, "_SESSIONS", type(api_agent._SESSIONS)({
-        "a": SimpleNamespace(ws_id="ws1"), "b": SimpleNamespace(ws_id="other")}))
+        "a": SimpleNamespace(ws_id="ws1", close=lambda: closed.append("a")),
+        "b": SimpleNamespace(ws_id="other", close=lambda: closed.append("b"))}))
     r = c.post("/api/workspaces/ws1/clear", json={"confirm": "ws1"})
     assert r.status_code == 200 and cleared == ["ws1"]
     assert r.json()["chats_closed"] == 1 and list(api_agent._SESSIONS) == ["b"]
+    assert closed == ["a"]                  # the closed session released what it held
 
 
 @pytest.mark.parametrize("call", ["clear", "delete"])

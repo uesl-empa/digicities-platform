@@ -4,10 +4,13 @@
 """Architecture invariants for the backend/UI split.
 
 ``backend/`` is the headless platform: it must be importable and usable with
-no UI framework installed, by any frontend (Streamlit today, the React app via
-apps/api). A single ``import streamlit`` sneaking in silently couples every
-consumer to the Streamlit runtime, so the rule is enforced here rather than
-left as a convention.
+no UI framework installed. Its consumers are the REST API (``apps/api``, which
+the React website talks to), scripts and notebooks.
+
+The Streamlit app that used to live in ``apps/streamlit/`` has been removed.
+The tests here that forbid importing ``streamlit`` or reading
+``st.session_state`` stay as guards: they keep it from coming back into
+``backend/`` or ``apps/api``.
 """
 from __future__ import annotations
 

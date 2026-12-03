@@ -3,12 +3,11 @@
 
 """The extracted workspace-open orchestration (Phase 6).
 
-``backend.workspace.lifecycle`` owns what ``apps/streamlit/app.py`` used to do
-inline on workspace open: registry lookup → lazy provisioning → graph-client
-creation — with every failure mode reported, never raised. Alongside it:
-the container→host path translation (``backend.workspace.paths``) and the
-unified metadata reader (``backend.workspace.metadata``) that both frontends
-now share.
+``backend.workspace.lifecycle`` owns what happens on workspace open: registry
+lookup → lazy provisioning → graph-client creation, with every failure mode
+reported, never raised. Alongside it: the container→host path translation
+(``backend.workspace.paths``) and the one metadata reader
+(``backend.workspace.metadata``).
 
 Everything runs against a tmp-dir registry (auto-discovery over USECASES_DIR)
 with provisioning and the graph client mocked — no triplestore needed.
@@ -73,7 +72,7 @@ class FakeClient:
 
 
 # ---------------------------------------------------------------------------
-# open_workspace — the flow the Streamlit shell parks in session state
+# open_workspace
 # ---------------------------------------------------------------------------
 
 def test_open_workspace_happy_path(registry_root, monkeypatch):
@@ -254,7 +253,7 @@ def test_resolve_prefers_caller_context(registry_root, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# unified metadata reader — one function behind Streamlit + the REST API
+# unified metadata reader — one function behind the REST API
 # ---------------------------------------------------------------------------
 
 def test_load_workspace_metadata_by_id(registry_root):

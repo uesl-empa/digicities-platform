@@ -3,22 +3,14 @@
 
 """Replica Builder in-app model: instances + links, headless.
 
-The Streamlit Replica Builder edits a digital replica as two session lists —
-``replica_instances`` (:class:`ComponentInstance` objects) and ``replica_links``
-(plain dicts). This module owns that model and its CRUD rules, operating on the
-lists passed in — never on ``st.session_state``. The Streamlit components
-(``replica_instance_manager`` / ``replica_link_manager``) are thin shims that
-hand the session lists to these functions and render the outcome.
+A digital replica is edited as two lists: ``replica_instances``
+(:class:`ComponentInstance` objects) and ``replica_links`` (plain dicts). This
+module owns that model and its CRUD rules, operating on the lists passed in,
+never on UI session state. Errors are exceptions / return values:
 
-Moved verbatim from ``components/replica_builder/replica_instance_manager.py``
-and ``replica_link_manager.py`` (Phase 5 of the backend/UI split); UI error
-reporting became exceptions / return values:
-
-* :func:`create_instance` raises ``ValueError`` on a duplicate id (was
-  ``st.error`` + ``None``).
+* :func:`create_instance` raises ``ValueError`` on a duplicate id.
 * :func:`create_link` returns ``(link, None)`` on success and ``(None, reason)``
-  with reason ``"not_found"`` / ``"duplicate"`` otherwise (was ``st.error`` /
-  ``st.warning`` + ``False``).
+  with reason ``"not_found"`` / ``"duplicate"`` otherwise.
 """
 from __future__ import annotations
 
@@ -115,8 +107,7 @@ def delete_instance(
     """Delete an instance (and any links involving it).
 
     Returns ``(new_instances, new_links, deleted)`` — the input lists are not
-    mutated; assign the results back (the Streamlit shim writes them to session
-    state).
+    mutated; assign the results back.
     """
     new_instances = [inst for inst in instances if inst.id != instance_id]
 
@@ -200,8 +191,7 @@ def load_link_properties(client) -> List[str]:
     """linksComponent subproperty local names from the ontology.
 
     Falls back to :data:`DEFAULT_LINK_PROPERTIES` when there is no client or the
-    query returns nothing. Query errors propagate (the UI shim catches them and
-    warns).
+    query returns nothing. Query errors propagate.
     """
     if not client:
         return list(DEFAULT_LINK_PROPERTIES)

@@ -149,7 +149,7 @@ def list_all_results():
 def build_result_urls(scenario_id):
     """Build result URLs that are reachable from the user's browser.
 
-    The caller (Streamlit) reaches this service on the internal docker network
+    The caller (the platform's API) reaches this service on the internal docker network
     name (demo_energy_simulator:5000), which a browser can't resolve. Set
     PUBLIC_BASE_URL (e.g. http://localhost:5001) so the dashboard link points at
     the published host port instead of the request's host.

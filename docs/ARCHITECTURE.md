@@ -1,80 +1,69 @@
 # Architecture
 
-Two layers, one rule:
+Three layers, one rule:
 
 ```
 +----------------------------------------------------+
-|  apps/streamlit/                  ← UI shells       |
-|    app.py                                           |
-|    components/<module>.py        (thin Streamlit)   |
+|  Website (React)            ← separate repo         |
+|    digicities-frontend                              |
++----------------------------------------------------+
+                       │ HTTP (/api/...)
+                       ▼
++----------------------------------------------------+
+|  apps/api/                  ← REST API (FastAPI)    |
+|    main.py, one router file per module              |
 +----------------------------------------------------+
                        │ imports
                        ▼
 +----------------------------------------------------+
-|  backend/                         ← pure Python     |
-|    graphdb/                                         |
-|    ontology_manager/                                |
-|    replica_builder/                                 |
-|    assumptions/                                     |
-|    data_products/                                   |
-|    api_submission/                                  |
+|  backend/                   ← pure Python           |
+|    graphdb/  triplestore/  workspace/               |
+|    ontology_manager/  replica_builder/              |
+|    scenario_builder/  service_requirements/         |
+|    api_submission/  collections/  explorer/         |
+|    data_products/  auth/  db/  nextcloud/           |
 +----------------------------------------------------+
                        │ talks to
                        ▼
 +----------------------------------------------------+
 |  Fuseki (RDF/SPARQL)   ·  NextCloud (WebDAV)        |
-|  Keycloak (optional)   ·  external services (HTTP/Redis) |
+|  Postgres (workspace list, accounts)                |
+|  external services (HTTP/Redis)                     |
 +----------------------------------------------------+
 ```
 
-**The rule**: `backend/` never imports `streamlit`. Verified — there are no `import streamlit` references inside `backend/`. This means every backend module is callable from a notebook, a CLI, a FastAPI handler, or a test, without dragging a UI runtime in.
+**The rule**: `backend/` holds the logic and imports no user-interface or web framework. Every backend module can be called from a notebook, a script, an API route or a test. `tests/test_architecture.py` checks this.
 
-## Are the functions hardcoded into Streamlit?
+The platform used to ship a Streamlit app in `apps/streamlit/`. It has been removed. The only user interface is the React website in the separate [`digicities-frontend`](https://github.com/uesl-empa/digicities-frontend) repo, and it reaches the platform only through the REST API.
 
-No, not for the core domain logic. The pattern is:
+## Where the logic lives
 
-- `backend/<module>/` — every function that mutates GraphDB, parses TTL, generates RDF, calls an external API, or implements a business rule.
-- `apps/streamlit/components/<module>.py` (or a sibling subfolder) — a Streamlit shell that builds the form, calls the backend, and renders the result.
+- `backend/<module>/` holds every function that changes the triplestore, parses TTL, generates RDF, calls an external service, or implements a rule.
+- `apps/api/<module>.py` is a thin router: it resolves the workspace from the URL, calls the backend, and returns JSON. See [`apps/api/README.md`](../apps/api/README.md) for the endpoint list.
+- The website holds no domain logic. It calls the API and shows the result.
 
-The tutorial notebooks under `tutorial/` exercise this directly — they import from `backend.*` and never touch Streamlit. That's the proof the layering holds for the documented happy paths.
+The tutorial notebooks under `tutorial/` import from `backend.*` directly. They show what using the backend without the API or the website looks like.
 
-## Per-module status
+## Backend packages and their API routers
 
-| Backend subpackage | UI component | Coupling |
+| Backend subpackage | API router | What it does |
 |---|---|---|
-| `backend/graphdb/` | `components/graphdb.py` | **Thin shell.** UI injects a Keycloak token refresher + error toasts; all SPARQL execution stays in backend. |
-| `backend/ontology_manager/` | `components/ontology_manager/` | **Thin shell.** UI delegates every CRUD call to `OntologyFunctions`. |
-| `backend/replica_builder/` | `components/replica_builder/` | **Mostly thin.** TTL generation (`process_excel_to_ttl`, `generate_attribute_ttl`) lives in backend. Some attribute-form rendering helpers in the UI build small TTL fragments inline. |
-| `backend/scenario_builder/` | `components/scenario_builder/` | **Mostly thin.** Headless scenario TTL generation (`build_scenario_ttl`) lives in backend; the interactive scenario-editing forms are in the UI shell. |
-| `backend/assumptions/` | `components/assumptions/` | **Mostly thin.** The assumption/manual-modification engines and thin-scenario TTL generation (`thin_scenario_ttl.py`, emitting `supersedesAttribute` overrides) live in backend; the UI shell is the load-baseline / apply / export forms. |
-| `backend/data_products/` | `components/data_products/` | **Medium.** TTL parsing is in backend; NextCloud I/O and path resolution are in the UI shell. |
-| `backend/api_submission/` | `components/api_submission_module/` | **Medium.** Generic HTTP/Redis transports + the TTL→payload converter are in backend (`transports.py`, `ttl_converter.py`); the UI inlines service registration and result rendering. |
-| `backend/explorer/` | `components/component_explorer.py` | **Thin shell.** Instance fetching, attribute processing, curve parsing, unit/currency mapping, provenance and the service configuration that applies to an instance (`configuration.py`) live in backend; the UI renders the table, plots and debug panels. The REST API (`apps/api`) consumes the same backend package. |
-| `backend/collections/` | `components/collections_explorer.py` | **Thin shell.** Sets, grouped sets and descriptive statistics, and the aggregates a service template asks for (`ensure_template_aggregates`, e.g. `Tree.WeightMean`), are computed in backend and written to the `<http://collections>` graph. |
+| `backend/graphdb/`, `backend/triplestore/` | `apps/api/queries.py`, `apps/api/main.py` (`…/query`) | The triplestore client (Fuseki or GraphDB), the named graphs, SPARQL execution and recommended queries. |
+| `backend/workspace/` | `apps/api/main.py` (`/api/workspaces…`), `apps/api/files.py` | The workspace registry, creation, deletion, provisioning into the triplestore, inference, storage (local or NextCloud) and the mirror. |
+| `backend/ontology_manager/` | `apps/api/ontology.py` | Create, read, update and delete on a workspace's ontology extensions (`OntologyFunctions`). |
+| `backend/replica_builder/` | `apps/api/replica.py` | Workbook to replica TTL (`process_excel_to_ttl`), and the in-app replica model. |
+| `backend/scenario_builder/` | `apps/api/scenario.py` | Scenario TTL generation (`build_scenario_ttl`), drafts, requirements checks, publishing and reload. |
+| `backend/service_requirements/` | `apps/api/service.py` | Service contracts: reading them, the requirements TTL, the template YAML, validation. |
+| `backend/api_submission/` | `apps/api/submission.py` | The scenario-to-payload converter (`ttl_converter.py`), payload validation, and the HTTP and Redis transports (`transports.py`). |
+| `backend/explorer/` | `apps/api/explorer.py` | Instance tables, attribute processing, curves, units and currencies, provenance, and the service configuration that applies to an instance (`configuration.py`). |
+| `backend/collections/` | `apps/api/collections.py` | Sets, grouped sets and descriptive statistics, and the aggregates a service template asks for (`ensure_template_aggregates`, e.g. `Tree.WeightMean`), written to the `<http://collections>` graph. |
+| `backend/data_products/` | `apps/api/data_products.py` | Data product listings and TTL parsing. |
+| `backend/auth/`, `backend/db/` | `apps/api/auth.py`, `apps/api/auth_local.py` | Token checks (Keycloak), local accounts, and the Postgres metadata database (workspace list, users, access). |
+| (the onboarding agent, a mounted module) | `apps/api/agent.py` | The agent lives in its own repo and is imported from `MODULES_DIR`. See [`EXTERNAL_MODULES.md`](EXTERNAL_MODULES.md). |
 
-## UI-only modules (no backend twin, by design)
+## Building another frontend
 
-These don't have a `backend/` counterpart because they're *about* the UI shell, not domain logic:
-
-- `components/auth.py` — Keycloak login flow / `AUTH_DISABLED` shortcut.
-- `components/workspace_selector.py` — workspace picker for the sidebar.
-- `components/system_status.py` — read-only diagnostic sidebar (GraphDB, NextCloud, ontology, services).
-- `components/nextcloud_client.py` / `nextcloud_global_client.py` / `nextcloud_module.py` — WebDAV client + browse panel.
-
-## Known leaks
-
-Places where logic *should* migrate into `backend/` but currently sits in a Streamlit file. Contributors picking up these areas should consider extracting first:
-
-1. **`components/query_manager.py`** — embeds SPARQL execution, Nextcloud query-file I/O, and session caching directly. No `backend/query_manager/` module exists yet. ~300 LOC.
-2. **`components/service_requirements_builder.py`** — ontology-parsing SPARQL queries embedded; rdflib used directly from the UI.
-
-These are pragmatic tech-debt items, not architectural commitments — they were faster to ship as Streamlit-first and will move to `backend/` when they grow a second consumer (notebook, CLI, or API).
-
-## Building a non-Streamlit frontend
-
-You can replace `apps/streamlit/` wholesale today for the modules with a clear backend twin (graphdb, ontology_manager, replica_builder, assumptions, data_products, api_submission). For the leaky modules above, the SPARQL strings and orchestration would need to be lifted out of the Streamlit file into a backend module first — straightforward but not free.
-
-The `tutorial/` notebooks are the reference for what "using the backend without the UI" looks like.
+Any client that speaks HTTP can drive the platform. The contract is the OpenAPI description (`apps/api/openapi.json`, also served at `/openapi.json`, with interactive docs at `/docs`). A script or notebook on the same machine can skip the API and import `backend.*` directly.
 
 ## Graph layout per workspace
 
@@ -101,9 +90,10 @@ service, in `<http://services>`, never an attribute of a component.
 |---|---|---|
 | Fuseki (default triplestore) | Docker (`docker-compose.yml`) | 3030 |
 | GraphDB (optional overlay) | Docker (`docker-compose.graphdb.yml`) | 7201 |
-| Streamlit | Docker (`docker-compose.yml`) | 8501 |
-| REST API (`apps/api`, used by the React frontend) | Docker (`docker-compose.yml`, `api` service) | 8000 |
+| REST API (`apps/api`) | Docker (`docker-compose.yml`, `api` service) | 8000 |
+| Postgres (workspace list, accounts) | Docker (`docker-compose.yml`) | 5432 |
+| Website (React, `digicities-frontend`) | `npm run dev` in that repo for development; the `proxy` service of `docker-compose.deploy.yml` on a server | 5173 (development), 80/443 (server) |
 | NextCloud (optional) | Docker (`docker-compose.nextcloud.yml` overlay) | 8080 |
-| Keycloak (optional) | external; off by default via `AUTH_DISABLED=true` | — |
+| Keycloak (optional) | external; only used when `API_AUTH_ENABLED` is set | — |
 
 Storage backend for workspaces is selected by `STORAGE_BACKEND=local` (default, files under `data/`) or `=nextcloud` (WebDAV via `NEXTCLOUD_*` env vars). The same backend code paths are used in both modes.

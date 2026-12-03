@@ -22,7 +22,7 @@ What must hold, and is easy to break:
 * an unbound OPTIONAL (NaN, which is truthy) never reaches the UI as "nan".
 
 Deterministic: an in-memory rdflib dataset stands in for the triplestore, no
-network and no Streamlit rendering.
+network and no UI rendering.
 """
 from __future__ import annotations
 
@@ -149,43 +149,3 @@ def test_instance_without_provenance_is_absent(sources):
 def test_a_pre_070_data_source_is_still_found(sources):
     row = sources[sources["instance"] == f"{PROJ}/WindTurbine/T3"].iloc[0]
     assert row["sourceLabel"] == "old.csv"
-
-
-# ── the Explorer's shaping of that query ─────────────────────────────────────
-def test_explorer_shapes_sources_and_hides_them_until_asked():
-    from components.component_explorer import (
-        SOURCE_COLUMN, SOURCE_META_COLUMN, attach_sources, get_component_sources
-        as explorer_sources, get_visible_columns, summarize_sources)
-
-    src = explorer_sources(_Client(), "Wind Turbine")
-    t1 = f"{PROJ}/WindTurbine/T1"
-    assert [r["label"] for r in src[t1]["instance"]] == ["park_alkmaar.yaml"]
-    assert list(src[t1]["attributes"]) == ["PowerCurve"]
-
-    # A Reference with no label falls back to its id rather than showing blank.
-    assert src[t1]["attributes"]["PowerCurve"][0]["label"] == "types_yaml"
-    # An unbound OPTIONAL is NaN, which is truthy — it must never reach the UI.
-    assert src[t1]["attributes"]["PowerCurve"][0]["type"] == ""
-
-    df = pd.DataFrame([{"URI": t1, "instance_id": "T1"},
-                       {"URI": f"{PROJ}/WindTurbine/T2", "instance_id": "T2"}])
-    out = attach_sources(df, src)
-    # The extra file is NAMED — a bare "+1" told the reader nothing. The
-    # derivedFromCatalogue link in the table names the catalogue instance; this
-    # column names the files.
-    assert out.loc[0, SOURCE_COLUMN] == "park_alkmaar.yaml (+ types_yaml for some values)"
-    # 3+ extra files fall back to a count so the cell stays readable.
-    many = {"instance": [{"label": "a.yaml"}],
-            "attributes": {f"Attr{i}": [{"label": f"f{i}.yaml"}] for i in range(3)}}
-    assert summarize_sources(many) == "a.yaml (+3 files for some values)"
-    assert out.loc[1, SOURCE_COLUMN] == ""                    # no provenance, no noise
-    # The metadata rides hidden, so neither the table nor the CSV export changes.
-    assert SOURCE_META_COLUMN in out.columns
-    assert SOURCE_META_COLUMN not in get_visible_columns(out)
-    assert summarize_sources(None) == ""
-
-
-def test_replica_without_any_provenance_is_untouched():
-    from components.component_explorer import attach_sources
-    df = pd.DataFrame([{"URI": "x", "instance_id": "T1"}])
-    assert attach_sources(df, {}).equals(df)

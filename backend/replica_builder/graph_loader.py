@@ -3,8 +3,7 @@
 
 """Replica load-back: rdflib graphs → the in-app instance/link model, headless.
 
-The pure parsing half of ``components/replica_builder/replica_graph_loader.py``
-(moved verbatim in Phase 5 of the backend/UI split), plus:
+Pure parsing, plus:
 
 * :func:`load_replica_model` — one call that pulls a workspace's current
   replica out of the triplestore (both named graphs + the semantic discovery
@@ -16,8 +15,7 @@ The pure parsing half of ``components/replica_builder/replica_graph_loader.py``
   ``process_excel_to_ttl`` as the single workbook parser and read the session
   model back out of its TTL.
 
-``parse_links_from_graph`` takes the instance list explicitly (the Streamlit
-shim passes ``st.session_state.replica_instances``).
+``parse_links_from_graph`` takes the instance list explicitly.
 """
 from __future__ import annotations
 
@@ -43,10 +41,6 @@ UNIT_NS = Namespace("http://qudt.org/vocab/unit/")
 def local_name(uri: str) -> str:
     """Local name of a URI (after '#', else after the last '/')."""
     return uri.split("#")[-1] if "#" in uri else uri.rsplit("/", 1)[-1]
-
-
-# Kept for the shim's old private spelling.
-_local_name = local_name
 
 
 def schema_view(graph: Graph, ontology: Optional[Graph] = None) -> Graph:

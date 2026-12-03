@@ -69,10 +69,10 @@ from .context import WorkspaceContext
 
 
 def _ontology_dir() -> Path:
-    """The vendored ontology provisioning loads (core + modules), platform side."""
-    here = Path(__file__).resolve()
-    repo_root = here.parents[2]  # backend/workspace/graphdb_provisioning.py → repo_root
-    return repo_root / "services" / "graphdb" / "ontology"
+    """The vendored ontology provisioning loads (core + modules): the one copy
+    everything else reads too (``ONTOLOGY_DIR``, else ``data/ontology``)."""
+    from backend import ontology_modules
+    return ontology_modules.default_dir()
 
 
 def _core_ttl_path() -> Path:

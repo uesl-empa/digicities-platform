@@ -22,7 +22,7 @@ up with zero queryable components.
 
 Usage
 -----
-    # inside the running streamlit container (Fuseki reachable at fuseki:3030):
+    # inside the running api container (Fuseki reachable at fuseki:3030):
     python tools/verify_workspace_loading.py            # verify only
     python tools/verify_workspace_loading.py --mock     # inject mocks where empty, then verify
     python tools/verify_workspace_loading.py --clean-mocks   # remove injected mock files
@@ -55,7 +55,7 @@ INSTANCE_GLOBS = (
 
 # Concrete dici_onto classes that are subclasses of Component, picked by a
 # keyword in the workspace id so the mock reads as thematically plausible.
-# Every value here is a real class of services/graphdb/ontology/: the core or a module.
+# Every value here is a real class of data/ontology/: the core or a module.
 THEME_BY_KEYWORD = {
     "solar": ("EnergyGenerator", "PV Array"),
     "wind": ("EnergyGenerator", "Wind Turbine"),
