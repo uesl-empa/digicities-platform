@@ -209,6 +209,38 @@ def payload_template(contract: Any) -> Any:
     return {k: v for k, v in contract.items() if k not in NON_PAYLOAD_KEYS}
 
 
+def unsent_fields(contract: Any) -> list:
+    """Fields the payload would silently lack.
+
+    A link block sends, for each linked record, what its ``template`` lists,
+    plus any link block written beside the template (its records nested under
+    this one). Anything else written beside the template is read by nothing:
+    the field would be missing from the payload with no message. Each such
+    field is named here; payload validation reports it."""
+    found: list = []
+
+    def walk(node: Any, path: str) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item, path)
+            return
+        if not isinstance(node, dict) or parse_value_spec(node) is not None:
+            return
+        for key, value in node.items():
+            here = f"{path}.{key}" if path else str(key)
+            if is_link_block(node) and key not in (LINK_KEY, TEMPLATE_KEY)                     and key not in CONTROL_KEYS and not is_link_block(value):
+                found.append(
+                    f"`{here}` is written beside the template of the link "
+                    f"`{node[LINK_KEY]}`, where nothing reads it, so it would be missing "
+                    f"from the payload: move it into that link's `{TEMPLATE_KEY}`")
+                continue
+            if key != LINK_KEY:
+                walk(value, here)
+
+    walk(payload_template(contract), "")
+    return found
+
+
 def iter_references(block: Any) -> Iterator[Reference]:
     """Every reference in a template block, in document order.
 

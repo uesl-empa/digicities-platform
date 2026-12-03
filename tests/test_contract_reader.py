@@ -227,3 +227,55 @@ def test_a_link_listed_as_optional_may_be_empty_on_a_record():
     payload["scenario_data"]["technologies"] = []
     vr = validate_payload(payload, contract)
     assert not vr.is_valid and "CL.Scenario.Technology" in vr.errors[0]
+
+
+# ── a field nothing reads is named, not dropped in silence ───────────────────
+def _contract(block):
+    return {"service_name": "S", "scenario_data": {"site": {"uri": "Site.URI", "units": block}}}
+
+
+def test_a_field_beside_a_links_template_is_named():
+    from backend.service_requirements.contract import unsent_fields
+
+    faults = unsent_fields(_contract({
+        "link": "CL.Site.Unit",
+        "template": {"uri": "Unit.URI"},
+        "capacity": "Unit.Capacity",                 # read by nothing
+    }))
+    assert len(faults) == 1
+    assert "scenario_data.site.units.capacity" in faults[0] and "CL.Site.Unit" in faults[0]
+
+
+def test_a_link_block_beside_a_template_is_nested_records_and_is_fine():
+    from backend.service_requirements.contract import unsent_fields
+
+    assert unsent_fields(_contract({
+        "link": "CL.Site.Unit",
+        "template": {"uri": "Unit.URI", "capacity": "Unit.Capacity"},
+        "parts": {"link": "CL.Unit.Part", "template": {"uri": "Part.URI"}},
+        "optional_attributes": ["Unit.Capacity"],
+    })) == []
+
+
+def test_it_is_found_however_deep_it_sits():
+    from backend.service_requirements.contract import unsent_fields
+
+    faults = unsent_fields(_contract({
+        "link": "CL.Site.Unit",
+        "template": {"uri": "Unit.URI",
+                     "parts": {"link": "CL.Unit.Part", "template": {"uri": "Part.URI"},
+                               "mass": {"ref": "Part.Mass", "unit": "KiloGM"}}},
+    }))
+    assert len(faults) == 1 and "parts.mass" in faults[0]
+
+
+def test_payload_validation_reports_it_as_a_fault_of_the_registration():
+    from backend.api_submission.validation import validate_payload
+
+    template = _contract({"link": "CL.Site.Unit", "template": {"uri": "Unit.URI"},
+                          "capacity": "Unit.Capacity"})
+    payload = {"service_name": "S",
+               "scenario_data": {"site": [{"uri": "x/Site/a", "units": [{"uri": "x/Unit/u"}]}]}}
+    check = validate_payload(payload, template)
+    assert not check.is_valid
+    assert any(e.startswith("Registration:") and "capacity" in e for e in check.errors)

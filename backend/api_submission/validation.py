@@ -43,6 +43,7 @@ from backend.service_requirements.contract import (
     payload_template,
     refusal_reason,
     required_when,
+    unsent_fields,
     when_rule_faults,
     WHEN_ENDS,
 )
@@ -178,6 +179,7 @@ def validate_payload(payload: Any, template: Any) -> ValidationResult:
     # (``required_when``): the payload's own lists say what each record is.
     rules = required_when(template)
     result.errors.extend(f"Registration: {f}" for f in when_rule_faults(template))
+    result.errors.extend(f"Registration: {f}" for f in unsent_fields(template))
     record_classes, listed = _record_classes(payload_template(template), payload) if rules else ({}, set())
     for key, cond in rules.items():
         for cls in sorted({c for cs in cond.values() for c in cs} - listed):

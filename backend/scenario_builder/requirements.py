@@ -148,8 +148,13 @@ def extract_required_attributes_enhanced(
 
 
 def extract_all_required_component_types(yaml_content: dict) -> list[str]:
-    """Every component type the service needs: CL link endpoints, attribute
-    owners, and template-declared types — minus ``Scenario`` itself."""
+    """Every component type the service takes: CL link endpoints, attribute
+    owners, and template-declared types, minus ``Scenario`` itself.
+
+    "Takes", not "must have": the scenario builder and the agent use this list
+    to offer the types the service reads (a type the registration lists as
+    optional is still offered). Whether a scenario is complete for the service
+    is decided by payload validation, which knows the optional lists."""
     component_types: set[str] = set()
 
     for link in extract_component_links(yaml_content):
