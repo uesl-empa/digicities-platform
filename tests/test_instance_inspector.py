@@ -24,11 +24,11 @@ Deterministic: an in-memory rdflib dataset stands in for the triplestore.
 """
 from __future__ import annotations
 
-import pandas as pd
 import pytest
 
 rdflib = pytest.importorskip("rdflib")
 
+from graph_store import MemoryStore  # noqa: E402
 from backend.graphdb.graphs import (  # noqa: E402
     CLASSES_AND_ATTRIBUTES_GRAPH,
     ONTOLOGY_GRAPH,
@@ -184,46 +184,25 @@ SERVICES = f"""
 """
 
 
-class _Client:
-    def __init__(self, scenarios: str = SCENARIOS):
-        self.ds = rdflib.Dataset()
-        self.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(
-            data=REPLICA, format="turtle")
-        onto = self.ds.graph(rdflib.URIRef(ONTOLOGY_GRAPH))
-        onto += core_graph()
-        onto.parse(data=ONTOLOGY, format="turtle")
-        self.ds.graph(rdflib.URIRef(SYSTEM_DESCRIPTION_GRAPH)).parse(
-            data=SYSTEM_DESCRIPTION, format="turtle")
-        # The graph must EXIST even when it holds no scenarios: rdflib
-        # dereferences a FROM graph it does not know over HTTP, which a real
-        # store never does. A graph only registers once it holds a triple, so
-        # "no scenarios yet" is a graph with one unmatchable marker triple.
-        self.ds.graph(rdflib.URIRef(SERVICES_GRAPH)).parse(data=SERVICES, format="turtle")
-        g = self.ds.graph(rdflib.URIRef(SCENARIOS_GRAPH))
-        if scenarios:
-            g.parse(data=scenarios, format="turtle")
-        else:
-            g.add((rdflib.URIRef(SCENARIOS_GRAPH),
-                   rdflib.RDFS.comment, rdflib.Literal("no scenarios yet")))
-
-    def run(self, query: str) -> pd.DataFrame:
-        res = self.ds.query(query)
-        return pd.DataFrame(
-            [[None if v is None else str(v) for v in row] for row in res],
-            columns=[str(v) for v in res.vars])
-
-    def sparql_api_query(self, query: str, out_format: str = "df"):
-        res = self.ds.query(query)
-        if res.type == "ASK":
-            return {"boolean": bool(res.askAnswer)}
-        return pd.DataFrame(
-            [[None if v is None else str(v) for v in row] for row in res],
-            columns=[str(v) for v in res.vars])
+def _client(scenarios: str = SCENARIOS) -> MemoryStore:
+    # The scenarios graph exists even when it holds no scenarios: a graph only
+    # registers once it holds a triple, so "no scenarios yet" is a graph with
+    # one unmatchable marker triple.
+    no_scenarios = rdflib.Graph()
+    no_scenarios.add((rdflib.URIRef(SCENARIOS_GRAPH),
+                      rdflib.RDFS.comment, rdflib.Literal("no scenarios yet")))
+    return MemoryStore({
+        CLASSES_AND_ATTRIBUTES_GRAPH: REPLICA,
+        ONTOLOGY_GRAPH: [core_graph(), ONTOLOGY],
+        SYSTEM_DESCRIPTION_GRAPH: SYSTEM_DESCRIPTION,
+        SERVICES_GRAPH: SERVICES,
+        SCENARIOS_GRAPH: scenarios or no_scenarios,
+    })
 
 
 @pytest.fixture(scope="module")
-def client() -> _Client:
-    return _Client()
+def client() -> MemoryStore:
+    return _client()
 
 
 def _q(key: str, uri: str = T1) -> str:
@@ -398,7 +377,7 @@ def test_catalogue_instances_pair_entry_with_derived(client):
 
 def test_workspace_ask_preflight_hides_missing_sections():
     # No scenarios graph -> the scenarios recommendation disappears; the rest stay.
-    bare = _Client(scenarios="")
+    bare = _client(scenarios="")
     keys = [r["key"] for r in available_workspace_queries(bare)]
     assert "scenarios" not in keys
     assert "all_components" in keys and "catalogue_instances" in keys

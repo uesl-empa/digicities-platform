@@ -341,22 +341,10 @@ def test_dry_run_checks_without_writing(funcs):
 
 
 # ── REST ─────────────────────────────────────────────────────────────────────
-class _Ctx:
-    id = "ontows"
-    name = "Onto WS"
-    graphdb_repository = "ontows"
-
-
 @pytest.fixture()
-def api(tmp_path, monkeypatch, api_app, api_client):
-    monkeypatch.setenv("USECASES_DIR", str(tmp_path))
-    from apps.api.deps import get_ctx
-    root = tmp_path / _Ctx.id
-    root.mkdir()
-    ctx = _Ctx()
-    ctx.storage = WorkspaceStorage.local(str(root))
-    api_app.dependency_overrides[get_ctx] = lambda: ctx
-    base = f"/api/workspaces/{_Ctx.id}/ontology"
+def api(open_workspace, api_client):
+    open_workspace("ontows", name="Onto WS")
+    base = "/api/workspaces/ontows/ontology"
     assert api_client.post(f"{base}/extension/create", json={"name": "test_ext"}).status_code == 200
     return api_client, base
 

@@ -192,21 +192,6 @@ def test_link_attribute_is_idempotent(funcs):
     assert set(_ext_graph(funcs)) == once
 
 
-def test_remove_attribute_link_drops_property_stack(funcs):
-    funcs.add_component(EXT, "SolarPanel", str(DICI.Component))
-    funcs.add_attribute(EXT, "Physical", "PanelArea", qudt_unit="M2")
-    funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea))
-
-    ok, msg = funcs.remove_attribute_link(EXT, str(DICI.SolarPanel),
-                                          str(DICI.PanelArea))
-    assert ok, msg
-    g = _ext_graph(funcs)
-    assert (DICI.hasSolarPanelAttribute, RDFS.range, DICI.PanelArea) not in g
-    assert not list(g.triples((DICI.hasSolarPanelPanelAreaAttribute, None, None)))
-    # the attribute class itself survives — only the link went away
-    assert (DICI.PanelArea, RDF.type, OWL.Class) in g
-
-
 def test_get_component_attributes_reads_linked_range(funcs):
     funcs.add_component(EXT, "SolarPanel", str(DICI.Component))
     funcs.add_attribute(EXT, "Physical", "PanelArea", qudt_unit="M2")

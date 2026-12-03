@@ -15,6 +15,7 @@ from pathlib import Path
 import pandas as pd
 import rdflib
 
+from graph_store import MemoryStore  # noqa: E402
 from backend import ontology_modules
 import pytest
 
@@ -75,20 +76,6 @@ def sections():
     return closed_sections(*_raw())
 
 
-class _Store:
-    """A dataset holding the provisioned sections, queried like the platform client."""
-
-    def __init__(self, sections):
-        self.ds = rdflib.Dataset()
-        for iri, graph in sections.items():
-            self.ds.graph(rdflib.URIRef(iri)).__iadd__(graph)
-
-    def sparql_api_query(self, query: str, out_format: str = "df") -> pd.DataFrame:
-        res = self.ds.query(query)
-        return pd.DataFrame([[None if v is None else str(v) for v in row] for row in res],
-                            columns=[str(v) for v in res.vars])
-
-
 def test_one_switch_decides_the_scope():
     assert read_scope(CLASSES_AND_ATTRIBUTES_GRAPH) == [CLASSES_AND_ATTRIBUTES_GRAPH, CA_INF]
     assert read_scope(CLASSES_AND_ATTRIBUTES_GRAPH, inferred=False) == [CLASSES_AND_ATTRIBUTES_GRAPH]
@@ -116,7 +103,7 @@ def test_the_link_the_user_chose_stays_alone(sections):
 
 
 def test_readers_see_inference_by_default_and_assertions_on_request(sections):
-    store = _Store(sections)
+    store = MemoryStore(sections)
     ask = (f"PREFIX d: <{D}>\nSELECT ?p {{scope}}WHERE {{{{ <{T1}> ?p <{PARK}> }}}}")
     both = set(store.sparql_api_query(ask.format(scope=from_clause(CLASSES_AND_ATTRIBUTES_GRAPH)))["p"])
     mine = set(store.sparql_api_query(ask.format(
@@ -133,12 +120,12 @@ def test_readers_see_inference_by_default_and_assertions_on_request(sections):
 
 def test_populations_are_still_found_on_split_graphs(sections):
     from backend.collections.queries import linked_populations
-    found = linked_populations(_Store(sections))
+    found = linked_populations(MemoryStore(sections))
     pairs = {(r["attrType"], r["containerType"]) for _, r in found.iterrows()}
     assert (str(D.HubHeight), str(D.WindPark)) in pairs
 
 
-class _Counting(_Store):
+class _Counting(MemoryStore):
     """Counts the queries. ``closed=False`` leaves out the inferred companions,
     as on a workspace built before the closure."""
 

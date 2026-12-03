@@ -84,3 +84,29 @@ def _workspace_files_stay_out_of_the_repository(monkeypatch, tmp_path_factory):
     import os
     if "USECASES_DIR" not in os.environ:
         monkeypatch.setenv("USECASES_DIR", str(tmp_path_factory.mktemp("usecases")))
+
+
+@pytest.fixture()
+def open_workspace(tmp_path, monkeypatch, api_app):
+    """Give the API one open workspace over a temporary folder.
+
+    Call it with the workspace id; it creates the folder under a temporary
+    USECASES_DIR, points the API's workspace context at it (with local file
+    storage, as a real context has) and returns the folder.
+    """
+    from types import SimpleNamespace
+
+    from apps.api.deps import get_ctx
+    from backend.workspace import WorkspaceStorage
+
+    def _open(workspace_id: str, name: str = "Test Workspace", description: str = "") -> Path:
+        monkeypatch.setenv("USECASES_DIR", str(tmp_path))
+        root = tmp_path / workspace_id
+        root.mkdir()
+        ctx = SimpleNamespace(id=workspace_id, name=name, graphdb_repository=workspace_id,
+                              description=description,
+                              storage=WorkspaceStorage.local(str(root)))
+        api_app.dependency_overrides[get_ctx] = lambda: ctx
+        return root
+
+    return _open

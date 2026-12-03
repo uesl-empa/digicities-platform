@@ -154,20 +154,14 @@ def test_open_workspace_registry_error_degrades_to_id(registry_root, monkeypatch
 # connection check — status only, never raises
 # ---------------------------------------------------------------------------
 
-def test_check_connection_ok():
-    assert check_connection(FakeClient(status_code=200)) is True
-
-
-def test_check_connection_bad_status():
-    assert check_connection(FakeClient(status_code=503)) is False
-
-
-def test_check_connection_transport_error():
-    assert check_connection(FakeClient(raises=True)) is False
-
-
-def test_check_connection_no_client():
-    assert check_connection(None) is False
+@pytest.mark.parametrize("client, connected", [
+    pytest.param(FakeClient(status_code=200), True, id="the store answers"),
+    pytest.param(FakeClient(status_code=503), False, id="the store answers with an error status"),
+    pytest.param(FakeClient(raises=True), False, id="the store cannot be reached"),
+    pytest.param(None, False, id="there is no client"),
+])
+def test_the_connection_check_reports_and_never_raises(client, connected):
+    assert check_connection(client) is connected
 
 
 # ---------------------------------------------------------------------------

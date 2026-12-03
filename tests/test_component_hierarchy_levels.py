@@ -18,11 +18,11 @@ Deterministic: an in-memory rdflib dataset stands in for the triplestore.
 """
 from __future__ import annotations
 
-import pandas as pd
 import pytest
 
 rdflib = pytest.importorskip("rdflib")
 
+from graph_store import MemoryStore  # noqa: E402
 from backend.graphdb.graphs import (  # noqa: E402
     CLASSES_AND_ATTRIBUTES_GRAPH,
     ONTOLOGY_GRAPH,
@@ -69,23 +69,13 @@ REPLICA = f"""
 """
 
 
-class _Client:
-    def __init__(self):
-        self.ds = rdflib.Dataset()
-        self.ds.graph(rdflib.URIRef(ONTOLOGY_GRAPH)).parse(data=ONTOLOGY, format="turtle")
-        self.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(
-            data=REPLICA, format="turtle")
-
-    def sparql_api_query(self, query: str, out_format: str = "df"):
-        res = self.ds.query(query)
-        return pd.DataFrame(
-            [[None if v is None else str(v) for v in row] for row in res],
-            columns=[str(v) for v in res.vars])
+def _client() -> MemoryStore:
+    return MemoryStore({ONTOLOGY_GRAPH: ONTOLOGY, CLASSES_AND_ATTRIBUTES_GRAPH: REPLICA})
 
 
 @pytest.fixture(scope="module")
-def client() -> _Client:
-    return _Client()
+def client() -> MemoryStore:
+    return _client()
 
 
 def _counts(df) -> dict[str, int]:

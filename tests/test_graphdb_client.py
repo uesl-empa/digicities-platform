@@ -152,58 +152,35 @@ def test_constructor_rejects_incomplete_args():
 
 
 # ── endpoint URL building (Fuseki vs GraphDB) ────────────────────────────────
-def test_query_and_update_urls_fuseki(backend_env):
-    backend_env("fuseki")
+@pytest.mark.parametrize("backend, query_url, update_url, named_graph_url, default_graph_url", [
+    pytest.param("fuseki", "http://ts:7200/ws1/query?query=", "http://ts:7200/ws1/update?update=",
+                 "http://ts:7200/ws1/data?graph=", "http://ts:7200/ws1/data?default", id="fuseki"),
+    pytest.param("graphdb", "http://ts:7200/repositories/ws1?query=",
+                 "http://ts:7200/repositories/ws1/statements?update=",
+                 "http://ts:7200/repositories/ws1/rdf-graphs/service?graph=",
+                 "http://ts:7200/repositories/ws1/statements", id="graphdb"),
+])
+def test_each_backend_has_its_own_endpoint_urls(
+        backend_env, backend, query_url, update_url, named_graph_url, default_graph_url):
+    backend_env(backend)
     client = _no_auth_client(base_url="http://ts:7200")
     q = "SELECT * WHERE { ?s ?p ?o }"
-    assert client._query_url(q) == (
-        f"http://ts:7200/ws1/query?query={urllib.parse.quote(q)}")
-    assert client._update_url("INSERT DATA {}").startswith(
-        "http://ts:7200/ws1/update?update=")
-
-
-def test_query_and_update_urls_graphdb(backend_env):
-    backend_env("graphdb")
-    client = _no_auth_client(base_url="http://ts:7200")
-    q = "SELECT * WHERE { ?s ?p ?o }"
-    assert client._query_url(q) == (
-        f"http://ts:7200/repositories/ws1?query={urllib.parse.quote(q)}")
-    assert client._update_url("INSERT DATA {}").startswith(
-        "http://ts:7200/repositories/ws1/statements?update=")
-
-
-def test_graph_store_url_named_graph_per_backend(backend_env):
     graph = "http://scenarios/demo"
-    quoted = urllib.parse.quote(graph, safe="")
-
-    backend_env("fuseki")
-    fus = _no_auth_client(base_url="http://ts:7200")
-    assert fus._graph_store_url(urllib.parse.quote(graph)) == (
-        f"http://ts:7200/ws1/data?graph={quoted}")
-
-    backend_env("graphdb")
-    gdb = _no_auth_client(base_url="http://ts:7200")
-    assert gdb._graph_store_url(urllib.parse.quote(graph)) == (
-        f"http://ts:7200/repositories/ws1/rdf-graphs/service?graph={quoted}")
+    assert client._query_url(q) == query_url + urllib.parse.quote(q)
+    assert client._update_url("INSERT DATA {}").startswith(update_url)
+    assert client._graph_store_url(urllib.parse.quote(graph)) == (
+        named_graph_url + urllib.parse.quote(graph, safe=""))
+    assert client._graph_store_url(None) == default_graph_url
 
 
 def test_graph_store_url_strips_angle_brackets(backend_env):
-    """SPARQL-style ``<iri>`` graph names must lose the brackets — the Graph
+    """SPARQL-style ``<iri>`` graph names must lose the brackets: the Graph
     Store Protocol wants the bare IRI or the server rejects it with 400."""
     backend_env("fuseki")
     client = _no_auth_client(base_url="http://ts:7200")
     url = client._graph_store_url("<http://scenarios/demo>")
     assert url == ("http://ts:7200/ws1/data?graph="
                    + urllib.parse.quote("http://scenarios/demo", safe=""))
-
-
-def test_graph_store_url_default_graph_per_backend(backend_env):
-    backend_env("fuseki")
-    assert _no_auth_client(base_url="http://ts:7200")._graph_store_url(None) \
-        == "http://ts:7200/ws1/data?default"
-    backend_env("graphdb")
-    assert _no_auth_client(base_url="http://ts:7200")._graph_store_url(None) \
-        == "http://ts:7200/repositories/ws1/statements"
 
 
 # ── sparql_api_query: response parsing ───────────────────────────────────────
@@ -281,22 +258,6 @@ def test_sparql_api_query_client_error_returns_none_and_fires_hook(
     assert client.sparql_api_query("broken query") is None
     assert len(errors) == 1
     assert errors[0][1] == "broken query"
-
-
-def test_sparql_api_query_retries_server_errors_then_gives_up(
-        backend_env, monkeypatch):
-    backend_env("fuseki")
-    client = _no_auth_client(base_url="http://ts:7200", max_retries=2)
-    client.retry_delay = 0
-    calls = []
-
-    def fake_request(*a, **k):
-        calls.append(1)
-        return FakeResponse(503)
-
-    monkeypatch.setattr("backend.graphdb.client.requests.request", fake_request)
-    assert client.sparql_api_query("q") is None
-    assert len(calls) == 3  # initial attempt + 2 retries
 
 
 def test_sparql_api_query_malformed_json_returns_none(backend_env, monkeypatch):
@@ -424,50 +385,32 @@ def test_a_query_that_times_out_is_not_resent(backend_env, monkeypatch, caplog):
     assert "not resent" in caplog.text and "SELECT * WHERE" in caplog.text
 
 
-def test_a_query_the_store_cancelled_is_not_resent(backend_env, monkeypatch):
+@pytest.mark.parametrize("failure, max_retries, seconds_per_clock_reading, times_sent", [
+    pytest.param(FakeResponse(503), 2, None, 3,
+                 id="a server error is sent again until the retries run out"),
+    pytest.param(requests.exceptions.ConnectionError("refused"), 2, None, 3,
+                 id="a connection error is sent again until the retries run out"),
+    pytest.param(FakeResponse(503, text="Query cancelled: Timeout"), 3, None, 1,
+                 id="a query the store cancelled is not sent again"),
+    pytest.param(FakeResponse(503, text="Service Unavailable"), 3, 110, 1,
+                 id="a plain 503 after the store's own time limit is not sent again"),
+])
+def test_how_often_a_failing_query_is_sent(
+        backend_env, monkeypatch, failure, max_retries, seconds_per_clock_reading, times_sent):
     backend_env("fuseki")
-    client = _no_auth_client(base_url="http://ts:7200", max_retries=3)
+    client = _no_auth_client(base_url="http://ts:7200", max_retries=max_retries)
     client.retry_delay = 0
+    if seconds_per_clock_reading:
+        clock = iter(range(0, 1000, seconds_per_clock_reading))
+        monkeypatch.setattr("backend.graphdb.client.time.monotonic", lambda: next(clock))
     calls = []
 
     def fake_request(*a, **k):
         calls.append(1)
-        return FakeResponse(503, text="Query cancelled: Timeout")
-
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
     monkeypatch.setattr("backend.graphdb.client.requests.request", fake_request)
+
     assert client.sparql_api_query("q") is None
-    assert len(calls) == 1
-
-
-def test_a_plain_503_after_the_store_timeout_is_not_resent(backend_env, monkeypatch):
-    """Fuseki 5 cancels at 110 s with a bare "503 Service Unavailable"."""
-    backend_env("fuseki")
-    client = _no_auth_client(base_url="http://ts:7200", max_retries=3)
-    client.retry_delay = 0
-    calls = []
-    clock = iter(range(0, 1000, 110))
-    monkeypatch.setattr("backend.graphdb.client.time.monotonic", lambda: next(clock))
-
-    def fake_request(*a, **k):
-        calls.append(1)
-        return FakeResponse(503, text="Service Unavailable")
-
-    monkeypatch.setattr("backend.graphdb.client.requests.request", fake_request)
-    assert client.sparql_api_query("q") is None
-    assert len(calls) == 1
-
-
-def test_a_connection_error_is_still_retried(backend_env, monkeypatch):
-    import requests
-    backend_env("fuseki")
-    client = _no_auth_client(base_url="http://ts:7200", max_retries=2)
-    client.retry_delay = 0
-    calls = []
-
-    def fake_request(*a, **k):
-        calls.append(1)
-        raise requests.exceptions.ConnectionError("refused")
-
-    monkeypatch.setattr("backend.graphdb.client.requests.request", fake_request)
-    assert client.sparql_api_query("q") is None
-    assert len(calls) == 3
+    assert len(calls) == times_sent

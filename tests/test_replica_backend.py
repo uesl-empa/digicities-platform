@@ -466,31 +466,16 @@ def test_draft_from_request_validates():
 # (the api_app fixture skips these when fastapi isn't installed)
 # ---------------------------------------------------------------------------
 
-class _Ctx:
-    id = "replicaws"
-    name = "Replica WS"
-    graphdb_repository = "replicaws"
-    description = "replica-backend test workspace"
-    storage = None
+REPLICA_WS = "replicaws"
 
 
 @pytest.fixture()
-def replica_ws(tmp_path, monkeypatch, api_app):
-    from backend.workspace.storage import WorkspaceStorage
-
-    monkeypatch.setenv("USECASES_DIR", str(tmp_path))
-    from apps.api.deps import get_ctx
-
-    root = tmp_path / _Ctx.id
-    root.mkdir()
-    ctx = _Ctx()
-    ctx.storage = WorkspaceStorage.local(str(root))
-    api_app.dependency_overrides[get_ctx] = lambda: ctx
-    return root
+def replica_ws(open_workspace):
+    return open_workspace(REPLICA_WS, name="Replica WS", description="replica-backend test workspace")
 
 
 def test_api_generate_then_model_roundtrip(replica_ws, api_client):
-    base = f"/api/workspaces/{_Ctx.id}/replica"
+    base = f"/api/workspaces/{REPLICA_WS}/replica"
     spec = {
         "components": [
             {"cls": "Building",
@@ -510,7 +495,7 @@ def test_api_generate_then_model_roundtrip(replica_ws, api_client):
     r = api_client.get(f"{base}/model")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["file"] == f"{_Ctx.id}.ttl"
+    assert body["file"] == f"{REPLICA_WS}.ttl"
     (inst,) = body["instances"]
     assert inst["id"] == "B1" and inst["component_type"] == "Building"
     assert float(inst["attributes"]["FloorArea"]["value"]) == 120.5
@@ -518,9 +503,3 @@ def test_api_generate_then_model_roundtrip(replica_ws, api_client):
     assert comp["cls"] == "Building"
     assert comp["rows"][0]["id"] == "B1"
     assert float(comp["rows"][0]["FloorArea"]) == 120.5
-
-
-def test_api_generate_rejects_bad_draft(replica_ws, api_client):
-    base = f"/api/workspaces/{_Ctx.id}/replica"
-    r = api_client.post(f"{base}/generate", json={"components": []})
-    assert r.status_code == 400

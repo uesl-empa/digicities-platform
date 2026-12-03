@@ -38,20 +38,9 @@ class _Ctx:
 
 
 @pytest.fixture()
-def ws(tmp_path, monkeypatch, api_app):
-    """A fake open workspace: ctx override + USECASES_DIR pointed at tmp."""
-    monkeypatch.setenv("USECASES_DIR", str(tmp_path))
-    from apps.api.deps import get_ctx
-    from backend.workspace import WorkspaceStorage
-
-    root = tmp_path / _Ctx.id
-    root.mkdir()
-    # Real WorkspaceContexts always carry a storage; the stub gets one over
-    # the same tmp root (workspace_info reads metadata through it).
-    ctx = _Ctx()
-    ctx.storage = WorkspaceStorage.local(str(root))
-    api_app.dependency_overrides[get_ctx] = lambda: ctx
-    return root
+def ws(open_workspace):
+    """A fake open workspace: its folder, with the API's context pointed at it."""
+    return open_workspace(_Ctx.id, name=_Ctx.name, description=_Ctx.description)
 
 
 @pytest.fixture()
@@ -175,8 +164,15 @@ def test_scenario_build_requires_name_and_components(client, ws):
     assert r.status_code == 400
 
 
-def test_scenario_ttl_404_for_unknown(client, ws):
-    assert client.get(f"{B}/scenario/ttl", params={"name": "nope.ttl"}).status_code == 404
+@pytest.mark.parametrize("method, route, sent", [
+    pytest.param("get", "scenario/ttl", {"params": {"name": "nope.ttl"}}, id="a scenario's TTL"),
+    pytest.param("get", "scenario/draft", {"params": {"name": "nope.ttl"}}, id="a scenario's draft"),
+    pytest.param("post", "scenario/push", {"json": {"name": "nope.ttl"}}, id="pushing a scenario"),
+    pytest.param("get", "scenario/requirements", {"params": {"service": "nope"}},
+                 id="a service's requirements"),
+])
+def test_asking_for_a_file_the_workspace_does_not_hold_is_a_404(client, ws, method, route, sent):
+    assert getattr(client, method)(f"{B}/{route}", **sent).status_code == 404
 
 
 def test_scenario_draft_round_trip(client, ws):
@@ -198,10 +194,6 @@ def test_scenario_draft_round_trip(client, ws):
     assert d["links"] == [{"source": "scenario", "target": wt,
                            "link_type": "scenario_automatic",
                            "pattern": "CL.Scenario.WindTurbine"}]
-
-
-def test_scenario_draft_404_for_unknown(client, ws):
-    assert client.get(f"{B}/scenario/draft", params={"name": "nope.ttl"}).status_code == 404
 
 
 def test_scenario_link_suggestions_degrade_without_graph(client, ws):
@@ -251,10 +243,6 @@ def test_scenario_delete_removes_file_even_without_graph(client, ws):
     assert got["deleted"] == "Doomed.ttl" and got["graph_cleaned"] is False
     assert client.get(f"{B}/scenario/list").json() == []
     assert client.delete(f"{B}/scenario", params={"name": "Doomed.ttl"}).status_code == 404
-
-
-def test_scenario_push_404_for_unknown(client, ws):
-    assert client.post(f"{B}/scenario/push", json={"name": "nope.ttl"}).status_code == 404
 
 
 def test_scenario_build_thin_substitutes_scenario_pseudo_source(client, ws):
@@ -312,11 +300,6 @@ def test_scenario_requirements_parses_service_template(client, ws):
     assert set(got["requirements_by_class"]["Building"]) == {"URI", "GroundFloorArea"}
     # the deprecated name stays one release for clients that still read it
     assert got["required_attributes"] == got["requirements_by_class"]
-
-
-def test_scenario_requirements_404_for_unknown_service(client, ws):
-    assert client.get(f"{B}/scenario/requirements",
-                      params={"service": "nope"}).status_code == 404
 
 
 def test_scenario_validate_flags_missing_and_previews_exclusion(client, ws):

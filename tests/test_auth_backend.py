@@ -168,45 +168,31 @@ class _FakeResponse:
         return self._payload
 
 
-def test_exchange_code_request_construction(monkeypatch):
+@pytest.mark.parametrize("grant, answer, form", [
+    pytest.param(lambda: exchange_code(CONFIG, "the-code", "http://localhost:8501"),
+                 {"access_token": "at", "refresh_token": "rt"},
+                 {"grant_type": "authorization_code", "code": "the-code",
+                  "redirect_uri": "http://localhost:8501",
+                  "client_id": "digicities app", "client_secret": "s3cret"},
+                 id="a login code is exchanged"),
+    pytest.param(lambda: refresh_access_token(CONFIG, "the-refresh-token"),
+                 {"access_token": "at2"},
+                 {"grant_type": "refresh_token", "refresh_token": "the-refresh-token",
+                  "client_id": "digicities app", "client_secret": "s3cret"},
+                 id="a refresh token is exchanged"),
+])
+def test_a_grant_posts_its_form_to_the_token_endpoint_and_returns_the_answer(
+        monkeypatch, grant, answer, form):
     calls = {}
 
     def fake_post(url, data=None):
         calls["url"], calls["data"] = url, data
-        return _FakeResponse({"access_token": "at", "refresh_token": "rt"})
+        return _FakeResponse(answer)
 
     monkeypatch.setattr("backend.auth.keycloak.requests.post", fake_post)
-    out = exchange_code(CONFIG, "the-code", "http://localhost:8501")
-
-    assert out == {"access_token": "at", "refresh_token": "rt"}
+    assert grant() == answer
     assert calls["url"] == CONFIG.token_endpoint
-    assert calls["data"] == {
-        "grant_type": "authorization_code",
-        "code": "the-code",
-        "redirect_uri": "http://localhost:8501",
-        "client_id": "digicities app",
-        "client_secret": "s3cret",
-    }
-
-
-def test_refresh_request_construction(monkeypatch):
-    calls = {}
-
-    def fake_post(url, data=None):
-        calls["url"], calls["data"] = url, data
-        return _FakeResponse({"access_token": "at2"})
-
-    monkeypatch.setattr("backend.auth.keycloak.requests.post", fake_post)
-    out = refresh_access_token(CONFIG, "the-refresh-token")
-
-    assert out == {"access_token": "at2"}
-    assert calls["url"] == CONFIG.token_endpoint
-    assert calls["data"] == {
-        "grant_type": "refresh_token",
-        "refresh_token": "the-refresh-token",
-        "client_id": "digicities app",
-        "client_secret": "s3cret",
-    }
+    assert calls["data"] == form
 
 
 def test_exchange_code_raises_on_http_error(monkeypatch):
@@ -246,36 +232,20 @@ def test_api_401_without_bearer_when_enabled(api_client, monkeypatch):
     assert r.status_code == 401
 
 
-def test_api_401_on_invalid_token_when_enabled(api_client, monkeypatch):
-    monkeypatch.setenv("API_AUTH_ENABLED", "true")
-
-    def reject(token):
-        raise TokenValidationError("nope")
-
-    monkeypatch.setattr("apps.api.auth.validate_token", reject)
-    r = api_client.get("/health", headers={"Authorization": "Bearer bad"})
-    assert r.status_code == 401
-
-
-def test_api_200_with_valid_bearer_when_enabled(api_client, monkeypatch):
-    monkeypatch.setenv("API_AUTH_ENABLED", "1")
-    monkeypatch.setattr(
-        "apps.api.auth.validate_token", lambda token: {"sub": "u-1"})
-    r = api_client.get("/health", headers={"Authorization": "Bearer good"})
-    assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
-
-
-def test_api_real_token_end_to_end(api_client, monkeypatch):
-    """No stub: a canned unexpired JWT passes the real local validator."""
-    monkeypatch.setenv("API_AUTH_ENABLED", "yes")
-    token = make_jwt({"sub": "u-1", "exp": time.time() + 3600})
-    assert api_client.get(
-        "/health", headers={"Authorization": f"Bearer {token}"}).status_code == 200
-
-    expired = make_jwt({"sub": "u-1", "exp": time.time() - 10})
-    assert api_client.get(
-        "/health", headers={"Authorization": f"Bearer {expired}"}).status_code == 401
+@pytest.mark.parametrize("switch, token, status", [
+    pytest.param("1", make_jwt({"sub": "u-1", "exp": time.time() + 3600}), 200,
+                 id="a token that has not expired is let in"),
+    pytest.param("yes", make_jwt({"sub": "u-1", "exp": time.time() - 10}), 401,
+                 id="an expired token is refused"),
+    pytest.param("true", "bad", 401, id="a token that cannot be read is refused"),
+])
+def test_with_login_enforced_the_real_validator_decides_on_the_bearer_token(
+        api_client, monkeypatch, switch, token, status):
+    monkeypatch.setenv("API_AUTH_ENABLED", switch)
+    r = api_client.get("/health", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == status
+    if status == 200:
+        assert r.json() == {"status": "ok"}
 
 
 def test_auth_dependency_is_appwide(api_client, monkeypatch):

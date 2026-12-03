@@ -152,31 +152,18 @@ pytestmark_api = pytest.mark.api
 
 
 @pytest.mark.api
-def test_rest_sync_endpoint(tmp_path, monkeypatch, api_app, api_client):
+def test_rest_sync_endpoint(monkeypatch, open_workspace, api_client):
     """POST /scenario/sync resolves the service like /scenario/requirements and
     returns the sync report. Identity-only requirements keep the scenario valid
     without touching the graph, so the contract is pinned network-free."""
-    monkeypatch.setenv("USECASES_DIR", str(tmp_path))
-    from apps.api.deps import get_ctx
-
-    class _Ctx:
-        id = "testws"
-        name = "Test"
-        graphdb_repository = "testws"
-        description = ""
-
-    root = tmp_path / "testws"
-    root.mkdir()
-    ctx = _Ctx()
-    ctx.storage = WorkspaceStorage.local(str(root))
-    api_app.dependency_overrides[get_ctx] = lambda: ctx
+    storage = WorkspaceStorage.local(str(open_workspace("testws", name="Test")))
 
     # A service whose only requirements are identity fields (uri/name) — every
     # referenced component satisfies them synthetically.
     entries = entries_from_type_tree([("Site", None, {})])
-    ctx.storage.write_text("services/WindSvc.yaml", yaml.safe_dump(
+    storage.write_text("services/WindSvc.yaml", yaml.safe_dump(
         build_service_template("WindSvc", entries, description="wind"), sort_keys=False))
-    _write_scenario(ctx.storage, turbines=())
+    _write_scenario(storage, turbines=())
     monkeypatch.setattr(sync_mod, "attach_graph_attributes", lambda client, comps: None)
 
     r = api_client.post("/api/workspaces/testws/scenario/sync", json={"service": "WindSvc"})

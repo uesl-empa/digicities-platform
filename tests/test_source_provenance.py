@@ -31,6 +31,7 @@ import pytest
 
 rdflib = pytest.importorskip("rdflib")
 
+from graph_store import MemoryStore  # noqa: E402
 from backend.graphdb.graphs import (  # noqa: E402
     CLASSES_AND_ATTRIBUTES_GRAPH,
     ONTOLOGY_GRAPH,
@@ -94,27 +95,16 @@ REPLICA = f"""
 """
 
 
-class _Client:
-    """Minimal stand-in for the triplestore client: same query contract."""
-
-    def __init__(self, replica: str = REPLICA, ontology: str = ONTOLOGY):
-        self.ds = rdflib.Dataset()
-        self.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(
-            data=replica, format="turtle")
-        onto = self.ds.graph(rdflib.URIRef(ONTOLOGY_GRAPH))
-        onto += core_graph()
-        onto.parse(data=ontology, format="turtle")
-
-    def sparql_api_query(self, query: str, out_format: str = "df") -> pd.DataFrame:
-        res = self.ds.query(query)
-        return pd.DataFrame(
-            [[None if v is None else str(v) for v in row] for row in res],
-            columns=[str(v) for v in res.vars])
+def _client(replica: str = REPLICA, ontology: str = ONTOLOGY) -> MemoryStore:
+    return MemoryStore({
+        CLASSES_AND_ATTRIBUTES_GRAPH: replica,
+        ONTOLOGY_GRAPH: [core_graph(), ontology],
+    })
 
 
 @pytest.fixture(scope="module")
 def sources() -> pd.DataFrame:
-    return get_component_sources(_Client(), "Wind Turbine")
+    return get_component_sources(_client(), "Wind Turbine")
 
 
 def test_record_level_source_is_found(sources):

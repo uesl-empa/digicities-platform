@@ -9,11 +9,11 @@ names every core place predicate and says which one it found.
 """
 from __future__ import annotations
 
-import pandas as pd
 import pytest
 
 rdflib = pytest.importorskip("rdflib")
 
+from graph_store import MemoryStore  # noqa: E402
 from backend.graphdb.graphs import (CLASSES_AND_ATTRIBUTES_GRAPH, ONTOLOGY_GRAPH,  # noqa: E402
                                     SYSTEM_DESCRIPTION_GRAPH)
 from backend.graphdb.queries import system_description as sd  # noqa: E402
@@ -38,30 +38,23 @@ d:WindPark rdfs:subClassOf d:Location .
 """
 
 
-class _Store:
-    def __init__(self):
-        self.ds = rdflib.Dataset()
-        onto = self.ds.graph(rdflib.URIRef(ONTOLOGY_GRAPH))
-        onto += core_graph()
-        onto.parse(data=EXTENSION, format="turtle")
-        self.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(data=DATA, format="turtle")
-        self.ds.graph(rdflib.URIRef(SYSTEM_DESCRIPTION_GRAPH))
-
-    def sparql_api_query(self, query: str, out_format: str = "df") -> pd.DataFrame:
-        res = self.ds.query(query)
-        return pd.DataFrame([[None if v is None else str(v) for v in row] for row in res],
-                            columns=[str(v) for v in res.vars])
+def _store() -> MemoryStore:
+    return MemoryStore({
+        ONTOLOGY_GRAPH: [core_graph(), EXTENSION],
+        CLASSES_AND_ATTRIBUTES_GRAPH: DATA,
+        SYSTEM_DESCRIPTION_GRAPH: [],
+    })
 
 
 def test_the_place_query_finds_has_location_and_located_in():
-    rows = sd.query_direct_located_in(_Store())
+    rows = sd.query_direct_located_in(_store())
     found = {(r["source"], r["linkProperty"]) for _, r in rows.iterrows()}
     assert found == {(f"{P}WindTurbine/T1", str(D.hasLocation)),
                      (f"{P}WindTurbine/T2", str(D.locatedIn))}
 
 
 def test_discovered_links_carry_the_predicate_they_were_found_by():
-    links = discover_component_links(_Store())
+    links = discover_component_links(_store())
     by_source = {lk["source_label"]: lk["link_property"] for lk in links}
     assert by_source == {"T1": "hasLocation", "T2": "locatedIn"}
 
@@ -85,7 +78,7 @@ FLOWS = f"""
 
 
 def _flow_store():
-    store = _Store()
+    store = _store()
     ca = store.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH))
     ca.remove((None, None, None))
     ca.parse(data=FLOWS, format="turtle")

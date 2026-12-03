@@ -55,23 +55,8 @@ def test_catalogue_uris_degrade_to_empty_on_failure(monkeypatch):
 # ── the HTTP contract of GET /components/{name} ───────────────────────────────
 
 @pytest.fixture()
-def ws(tmp_path, monkeypatch, api_app):
-    monkeypatch.setenv("USECASES_DIR", str(tmp_path))
-    from apps.api.deps import get_ctx
-    from backend.workspace import WorkspaceStorage
-
-    class _Ctx:
-        id = "testws"
-        name = "Test Workspace"
-        graphdb_repository = "testws"
-        description = ""
-
-    root = tmp_path / _Ctx.id
-    root.mkdir()
-    ctx = _Ctx()
-    ctx.storage = WorkspaceStorage.local(str(root))
-    api_app.dependency_overrides[get_ctx] = lambda: ctx
-    return root
+def ws(open_workspace):
+    return open_workspace("testws")
 
 
 def test_component_table_flags_catalogue_rows(api_client, ws, monkeypatch):

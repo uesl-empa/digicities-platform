@@ -17,6 +17,7 @@ import pytest
 import rdflib
 from rdflib import RDF, Graph, URIRef
 
+from graph_store import MemoryStore  # noqa: E402
 from backend.graphdb.graphs import (
     CLASSES_AND_ATTRIBUTES_GRAPH, ONTOLOGY_GRAPH, SYSTEM_DESCRIPTION_GRAPH,
 )
@@ -66,26 +67,17 @@ REPLICA = f"""
 """
 
 
-class _Client:
-    def __init__(self):
-        self.ds = rdflib.Dataset()
-        onto = self.ds.graph(URIRef(ONTOLOGY_GRAPH))
-        for t in core_graph():
-            onto.add(t)
-        onto.parse(data=ONTOLOGY, format="turtle")
-        self.ds.graph(URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(data=REPLICA, format="turtle")
-        self.ds.graph(URIRef(SYSTEM_DESCRIPTION_GRAPH))
-
-    def sparql_api_query(self, query: str, out_format: str = "df"):
-        res = self.ds.query(query)
-        return pd.DataFrame(
-            [[None if v is None else str(v) for v in row] for row in res],
-            columns=[str(v) for v in res.vars])
+def _client() -> MemoryStore:
+    return MemoryStore({
+        ONTOLOGY_GRAPH: [core_graph(), ONTOLOGY],
+        CLASSES_AND_ATTRIBUTES_GRAPH: REPLICA,
+        SYSTEM_DESCRIPTION_GRAPH: [],
+    })
 
 
 @pytest.fixture(scope="module")
 def client():
-    return _Client()
+    return _client()
 
 
 def test_direct_properties_leave_out_attributes_links_and_provenance(client):
@@ -115,7 +107,7 @@ def test_a_class_typed_as_an_attribute_is_never_a_category():
     """A materialised OWL closure can type a CLASS as an instance of an
     attribute class; that class is not a category value."""
     from backend.graphdb.queries.components import get_component_attributes_comprehensive
-    c = _Client()
+    c = _client()
     c.ds.graph(URIRef(ONTOLOGY_GRAPH)).parse(data=f"""
         @prefix dici_onto: <{D}> .
         @prefix owl: <http://www.w3.org/2002/07/owl#> .
@@ -130,7 +122,7 @@ def test_a_class_typed_as_an_attribute_is_never_a_category():
 
 def test_type_label_falls_back_to_local_name(client):
     from backend.graphdb.queries.components import get_component_types_with_instances
-    c = _Client()
+    c = _client()
     c.ds.graph(URIRef(ONTOLOGY_GRAPH)).remove(
         (URIRef(f"{D}Site"), rdflib.RDFS.label, None))
     df = get_component_types_with_instances(c)

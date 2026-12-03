@@ -115,3 +115,40 @@ def declare_workbook(xlsx, workspace_dir) -> Graph:
     errors = [r for r in report["results"] if r["status"] == "error"]
     assert not errors, errors
     return Graph().parse(root / "ontology" / "extensions" / "workbook.ttl", format="turtle")
+
+
+def write_workbook(path, sheets: dict) -> Path:
+    """Write a replica workbook. ``sheets`` maps a sheet name to ``(columns,
+    rows)``: a column is its header cells from row 1 down (name, type, unit,
+    ...; shorter tuples leave the rest empty), a row is one instance's cells,
+    written from row 7."""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, (columns, rows) in sheets.items():
+        sheet = wb.create_sheet(name)
+        for c, header in enumerate(columns, start=1):
+            for r, value in enumerate(header if isinstance(header, tuple) else (header,), start=1):
+                if value is not None:
+                    sheet.cell(row=r, column=c, value=value)
+        for r, row in enumerate(rows, start=7):
+            for c, value in enumerate(row, start=1):
+                sheet.cell(row=r, column=c, value=value)
+    wb.save(path)
+    return Path(path)
+
+
+def build_replica(folder, project: str, sheets: dict, declare=None):
+    """Write the workbook, declare its schema as a workspace does, and build
+    the replica. ``declare`` may add to the schema before the build. Returns
+    ``(graph, turtle text, schema)``."""
+    from backend.replica_builder.utils.create_class_and_attribute_graph import process_excel_to_ttl
+
+    folder = Path(folder)
+    xlsx = write_workbook(folder / "wb.xlsx", sheets)
+    schema = declare_workbook(xlsx, folder / "ws")
+    if declare is not None:
+        declare(schema)
+    ttl = folder / "wb.ttl"
+    process_excel_to_ttl(project, str(xlsx), str(ttl), ontology=schema)
+    text = ttl.read_text(encoding="utf-8")
+    return Graph().parse(data=text, format="turtle"), text, schema

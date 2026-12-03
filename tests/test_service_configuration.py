@@ -21,6 +21,7 @@ import pytest
 
 rdflib = pytest.importorskip("rdflib")
 
+from graph_store import MemoryStore  # noqa: E402
 from backend.graphdb.graphs import (  # noqa: E402
     CLASSES_AND_ATTRIBUTES_GRAPH,
     ONTOLOGY_GRAPH,
@@ -86,28 +87,17 @@ SERVICES = f"""
 """
 
 
-class _Client:
-    """Minimal stand-in for the triplestore client: same query contract."""
-
-    def __init__(self):
-        from rdflib.plugins import sparql
-        sparql.SPARQL_LOAD_GRAPHS = False
-        self.ds = rdflib.Dataset()
-        onto = self.ds.graph(rdflib.URIRef(ONTOLOGY_GRAPH))
-        onto.parse(source=str(CORE), format="turtle")
-        onto.parse(data=EXTENSION, format="turtle")
-        self.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(data=REPLICA, format="turtle")
-        self.ds.graph(rdflib.URIRef(SERVICES_GRAPH)).parse(data=SERVICES, format="turtle")
-
-    def sparql_api_query(self, query: str, out_format: str = "df") -> pd.DataFrame:
-        res = self.ds.query(query)
-        return pd.DataFrame([[None if v is None else str(v) for v in row] for row in res],
-                            columns=[str(v) for v in res.vars])
+def _client() -> MemoryStore:
+    return MemoryStore({
+        ONTOLOGY_GRAPH: [CORE, EXTENSION],
+        CLASSES_AND_ATTRIBUTES_GRAPH: REPLICA,
+        SERVICES_GRAPH: SERVICES,
+    })
 
 
 @pytest.fixture(scope="module")
 def client():
-    return _Client()
+    return _client()
 
 
 def test_a_component_sees_the_configuration_that_applies_to_it(client):
@@ -173,7 +163,7 @@ def test_collections_offer_no_statistics_over_settings(client):
     <{P}/WindPark/Alkmaar> dici_onto:hasAttribute <{P}/WindPark/Alkmaar/WakeDecayConstant> .
     <{P}/WindPark/Alkmaar/WakeDecayConstant> a dici_onto:WakeDecayConstant ; qudt:value 0.03 .
     """
-    c = _Client()
+    c = _client()
     c.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(data=legacy, format="turtle")
     types = {str(t).rsplit("#", 1)[-1] for t in workspace_attribute_types(c)["attrType"]}
     assert "Roughness" in types

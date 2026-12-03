@@ -9,10 +9,10 @@ fallback until the workspace is rebuilt.
 """
 from __future__ import annotations
 
-import pandas as pd
 import rdflib
 from rdflib import RDF, RDFS, Namespace, URIRef
 
+from graph_store import MemoryStore  # noqa: E402
 from backend.graphdb.graphs import CLASSES_AND_ATTRIBUTES_GRAPH, ONTOLOGY_GRAPH
 from backend.replica_builder.utils.ttl_attribute_helpers import generate_attribute_ttl
 from backend.scenario_builder.graph_lookups import categorical_values
@@ -33,16 +33,8 @@ def test_the_replica_writer_states_the_category_iri():
     assert (node, RDF.type, D.CategoricalAttribute) in g
 
 
-class _Store:
-    def __init__(self, ontology: rdflib.Graph, data: rdflib.Graph):
-        self.ds = rdflib.Dataset()
-        self.ds.graph(URIRef(ONTOLOGY_GRAPH)).__iadd__(ontology)
-        self.ds.graph(URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).__iadd__(data)
-
-    def sparql_api_query(self, query: str, out_format: str = "df") -> pd.DataFrame:
-        res = self.ds.query(query)
-        return pd.DataFrame([[str(v) for v in row] for row in res],
-                            columns=[str(v) for v in res.vars])
+def _store(ontology: rdflib.Graph, data: rdflib.Graph) -> MemoryStore:
+    return MemoryStore({ONTOLOGY_GRAPH: ontology, CLASSES_AND_ATTRIBUTES_GRAPH: data})
 
 
 def _schema() -> rdflib.Graph:
@@ -60,5 +52,5 @@ def test_categorical_values_reads_the_stated_value_and_old_data():
     data.add((new, D.hasCategoricalValue, D.MFH))
     data.add((old, RDF.type, D.BuildingType))
     data.add((old, RDF.type, D.SFH))            # written before the property was stated
-    found = categorical_values(_Store(_schema(), data))
+    found = categorical_values(_store(_schema(), data))
     assert found == {str(new): str(D.MFH), str(old): str(D.SFH)}
