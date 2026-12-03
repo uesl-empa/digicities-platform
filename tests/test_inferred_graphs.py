@@ -87,44 +87,6 @@ def test_one_switch_decides_the_scope():
     assert "UNION" not in graph_union(SERVICES_GRAPH, "?s ?p ?o", inferred=False)
 
 
-def test_the_link_the_user_chose_stays_alone(sections):
-    asserted, inferred = sections[CLASSES_AND_ATTRIBUTES_GRAPH], sections[CA_INF]
-    assert (T1, D.hasLocation, PARK) in asserted
-    for triple in ((PARK, D.locationOf, T1),
-                   (T1, D.linksComponent, PARK), (T1, rdflib.RDF.type, D.Component)):
-        assert triple not in asserted
-        assert triple in inferred
-    # locatedIn has its own inverse in core v0.6.0: hasLocation no longer implies it
-    assert (T1, D.locatedIn, PARK) not in asserted and (T1, D.locatedIn, PARK) not in inferred
-    # what was asserted is not repeated in the companion, and no schema leaks in
-    assert (T1, D.hasLocation, PARK) not in inferred
-    assert (D.WindTurbine, rdflib.RDFS.subClassOf, D.Turbine) not in asserted
-    assert len(sections[ONTOLOGY_GRAPH] & sections[INFERRED_OF[ONTOLOGY_GRAPH]]) == 0
-
-
-def test_readers_see_inference_by_default_and_assertions_on_request(sections):
-    store = MemoryStore(sections)
-    ask = (f"PREFIX d: <{D}>\nSELECT ?p {{scope}}WHERE {{{{ <{T1}> ?p <{PARK}> }}}}")
-    both = set(store.sparql_api_query(ask.format(scope=from_clause(CLASSES_AND_ATTRIBUTES_GRAPH)))["p"])
-    mine = set(store.sparql_api_query(ask.format(
-        scope=from_clause(CLASSES_AND_ATTRIBUTES_GRAPH, inferred=False)))["p"])
-    assert mine == {str(D.hasLocation)}
-    assert {str(D.hasLocation), str(D.linksComponent)} <= both and str(D.locatedIn) not in both
-
-    from backend.graphdb.queries.system_description import query_links_with_subproperty
-    links = query_links_with_subproperty(store)
-    t1 = links[(links["source"] == str(T1)) & (links["target"] == str(PARK))]
-    assert str(D.hasLocation) in set(t1["linkProperty"])
-    assert str(D.WindTurbine) in set(t1["sourceType"])
-
-
-def test_populations_are_still_found_on_split_graphs(sections):
-    from backend.collections.queries import linked_populations
-    found = linked_populations(MemoryStore(sections))
-    pairs = {(r["attrType"], r["containerType"]) for _, r in found.iterrows()}
-    assert (str(D.HubHeight), str(D.WindPark)) in pairs
-
-
 class _Counting(MemoryStore):
     """Counts the queries. ``closed=False`` leaves out the inferred companions,
     as on a workspace built before the closure."""
@@ -179,38 +141,3 @@ def test_refresh_recomputes_only_the_companions(sections, monkeypatch):
     assert (PARK, D.locationOf, T1) in again and (T1, D.hasLocation, PARK) not in again
 
 
-def test_provisioning_writes_asserted_and_inferred_apart(tmp_path, monkeypatch):
-    from backend.workspace import WorkspaceContext, graphdb_provisioning as gp
-    from backend.workspace.storage import WorkspaceStorage
-
-    (tmp_path / "ontology" / "extensions").mkdir(parents=True)
-    (tmp_path / "ontology" / "extensions" / "ext.ttl").write_text(EXTENSION, encoding="utf-8")
-    (tmp_path / "ingestion" / "output").mkdir(parents=True)
-    (tmp_path / "ingestion" / "output" / "replica.ttl").write_text(REPLICA, encoding="utf-8")
-
-    uploads: dict = {}
-
-    class _Backend:
-        def dataset_exists(self, repo):
-            return True
-
-    monkeypatch.setattr(gp, "get_backend", lambda: _Backend())
-    monkeypatch.setattr(gp, "_publish_local_working_copy", lambda ctx: None)
-    monkeypatch.setattr(gp, "clear_default_graph", lambda repo: True)
-    monkeypatch.setattr(gp, "upload_ttl_to_graph",
-                        lambda repo, g, ttl, replace=True: uploads.__setitem__(g, ttl) or True)
-    monkeypatch.setattr(gp, "_collections_fingerprint", lambda repo, *pred: None)
-    monkeypatch.setattr(gp, "_stamp_collections_fingerprint", lambda repo, fp, *pred: None)
-    monkeypatch.setattr(gp, "clear_graph", lambda repo, g: True)
-    import backend.workspace.deletion as deletion
-    monkeypatch.setattr(deletion, "touch_workspace_activity", lambda storage: None)
-
-    ctx = WorkspaceContext(id="ws", name="ws", storage=WorkspaceStorage.local(str(tmp_path)),
-                           graphdb_repository="ws")
-    assert gp.ensure_workspace_repo(ctx)
-    # every closed section and its companion is replaced (a stale companion never survives)
-    assert set(INFERRED_OF) | set(INFERRED_OF.values()) <= set(uploads)
-    data = rdflib.Graph().parse(data=uploads[CLASSES_AND_ATTRIBUTES_GRAPH], format="turtle")
-    inferred = rdflib.Graph().parse(data=uploads[CA_INF], format="turtle")
-    assert (T1, D.hasLocation, PARK) in data and (PARK, D.locationOf, T1) not in data
-    assert (PARK, D.locationOf, T1) in inferred

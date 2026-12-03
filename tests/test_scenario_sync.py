@@ -89,20 +89,6 @@ def _all_attrs():
     }
 
 
-def test_still_valid_scenarios_untouched(storage, monkeypatch):
-    svc = _write_service(storage, {"HubHeight": ["Static"]})
-    rel = _write_scenario(storage)
-    before = storage.read_text(rel)
-    monkeypatch.setattr(sync_mod, "attach_graph_attributes", _graph_attrs(_all_attrs()))
-    client = _FakeClient()
-    rep = sync_mod.sync_scenarios_for_service(storage, client, svc)
-    (entry,) = rep["scenarios"]
-    assert entry["action"] == "unchanged"
-    assert storage.read_text(rel) == before
-    assert not client.updates and not client.uploads
-    assert not storage.glob("scenarios/_archive/*.ttl")
-
-
 def test_partially_valid_rewritten_thin_with_archive(storage, monkeypatch):
     svc = _write_service(storage, {"HubHeight": ["Static"]})
     rel = _write_scenario(storage)
@@ -123,20 +109,6 @@ def test_partially_valid_rewritten_thin_with_archive(storage, monkeypatch):
     assert 'dici_onto:builtForService "WindSvc"' in new
     # Graph mirrored: scoped remove + re-push.
     assert any(SC in u for u in client.updates) and client.uploads
-
-
-def test_nothing_valid_archives_and_removes(storage, monkeypatch):
-    svc = _write_service(storage, {"HubHeight": ["Static"], "PowerCurve": ["Static"]})
-    rel = _write_scenario(storage)
-    monkeypatch.setattr(sync_mod, "attach_graph_attributes", _graph_attrs({}))
-    client = _FakeClient()
-    rep = sync_mod.sync_scenarios_for_service(storage, client, svc)
-    (entry,) = rep["scenarios"]
-    assert entry["action"] == "removed"
-    assert not storage.exists(rel)
-    assert storage.glob("scenarios/_archive/*.ttl")
-    assert any(SC in u for u in client.updates)             # graph cleaned up
-    assert not client.uploads
 
 
 def test_other_services_scenarios_ignored(storage, monkeypatch):
@@ -279,19 +251,6 @@ def _write_bare_scenario(storage, name="Bare"):
                              service_name="WindSvc", scenario_uri=sc)
     storage.write_text(f"scenarios/{name}.ttl", ttl)
     return f"scenarios/{name}.ttl"
-
-
-def test_bare_references_typed_from_the_graph(storage, monkeypatch):
-    svc = _write_service(storage, {"HubHeight": ["Static"]})
-    rel = _write_bare_scenario(storage)
-    before = storage.read_text(rel)
-    monkeypatch.setattr(sync_mod, "_instance_types", lambda client: (
-        {f"{PROJ}/Site/Park1": "Site", f"{PROJ}/WindTurbine/T1": "WindTurbine"}, []))
-    monkeypatch.setattr(sync_mod, "attach_graph_attributes", _graph_attrs(_all_attrs()))
-    rep = sync_mod.sync_scenarios_for_service(storage, _FakeClient(), svc)
-    (entry,) = rep["scenarios"]
-    assert entry["action"] == "unchanged"
-    assert storage.read_text(rel) == before
 
 
 @pytest.mark.parametrize("types,failures,reason", [

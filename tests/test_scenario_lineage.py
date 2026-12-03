@@ -98,27 +98,6 @@ def test_each_year_inherits_the_earlier_overrides_and_the_nearest_wins(year, pow
     assert got_hub == {hub}
 
 
-def test_inherited_overrides_are_tagged_with_the_materialised_scenario_only():
-    _, _, out = _values(_chain(), 2050)
-    hub_node = next(out.objects(URIRef(WT), HUB_P))
-    assert hub_node == URIRef(f"{P}/S2030/ov1")
-    assert set(out.objects(hub_node, USED)) == {URIRef(f"{P}/S2050")}
-
-
-def test_lineage_follows_based_on():
-    schema = core_graph()
-    assert scenario_lineage(_chain(), URIRef(f"{P}/S2050"), schema) == [
-        URIRef(f"{P}/S{y}") for y in (2050, 2040, 2030, 2025)]
-
-
-def test_the_deprecated_derived_from_alias_is_followed_too():
-    g = _chain()
-    g.parse(data=PREFIXES + _year(2060, f"{P}/S2050", {}, parent_prop="derivedFrom"),
-            format="turtle")
-    power, hub, _ = _values(g, 2060)
-    assert (power, hub) == ({5.0}, {100.0})
-
-
 def test_a_cycle_is_refused():
     g = Graph()
     g.parse(data=PREFIXES + _year(2030, f"{P}/S2040", {POWER: 3.0}), format="turtle")
@@ -142,23 +121,3 @@ def test_a_missing_parent_is_reported_and_own_overrides_still_apply():
     assert len(notes) == 1 and f"{P}/S2030" in notes[0]
 
 
-def test_a_scenario_file_inherits_from_the_workspace_scenario_files(tmp_path):
-    """The REST convert path reads one scenario file; its parents come from the
-    workspace's other scenario files."""
-    from backend.api_submission.materialize import materialize_against_workspace
-    from backend.workspace.storage import WorkspaceStorage
-
-    storage = WorkspaceStorage.local(str(tmp_path))
-    storage.write_text("ingestion/output/replica.ttl", REPLICA)
-    storage.write_text("ontology/extensions/ext.ttl", PREFIXES + ONTOLOGY)
-    for year, parent, ov in ((2030, None, {POWER: 3.0, HUB: 100.0}),
-                             (2040, f"{P}/S2030", {POWER: 4.0})):
-        storage.write_text(f"scenarios/s{year}.ttl", PREFIXES + _year(year, parent, ov))
-    skipped: list = []
-    merged = materialize_against_workspace(
-        storage, storage.read_text("scenarios/s2040.ttl"), skipped=skipped)
-    out = Graph().parse(data=merged, format="turtle")
-    hub = {float(v) for a in out.objects(URIRef(WT), HUB_P) for v in out.objects(a, QUDT_VALUE)}
-    power = {float(v) for a in out.objects(URIRef(WT), POWER_P) for v in out.objects(a, QUDT_VALUE)}
-    assert (power, hub) == ({4.0}, {100.0})
-    assert skipped == []

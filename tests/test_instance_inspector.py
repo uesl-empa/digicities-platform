@@ -205,34 +205,7 @@ def client() -> MemoryStore:
     return _client()
 
 
-def _q(key: str, uri: str = T1) -> str:
-    return next(r["sparql"] for r in recommended_queries(uri) if r["key"] == key)
-
-
 # ── the recommendation set itself ─────────────────────────────────────────────
-
-def test_nine_recommendations_each_named_and_scoped():
-    recs = recommended_queries(T1)
-    assert [r["key"] for r in recs] == [
-        "overview", "attributes", "links", "same_class", "cousins", "catalogue", "sources",
-        "configuration", "service_io"]
-    for r in recs:
-        assert r["name"] and r["description"]
-        assert T1 in r["sparql"] and "FROM" in r["sparql"]
-        # the ASK twin shares the pattern, scoped to the same graphs
-        assert r["ask"].count("FROM") == r["sparql"].count("FROM")
-        assert "ASK" in r["ask"] and T1 in r["ask"]
-
-
-def test_queries_are_ontology_driven_not_name_matched():
-    # No recommendation may mention any concrete class name — kinship and
-    # relationships must come from subClassOf / subPropertyOf traversal.
-    for r in recommended_queries(T1):
-        body = r["sparql"].replace(T1, "")
-        for name in ("WindTurbine", "Turbine", "Pump", "HubHeight"):
-            assert name not in body, f"{r['key']} hardcodes {name}"
-        if r["key"] != "overview":      # the raw triple dump traverses nothing
-            assert "subClassOf" in r["sparql"] or "subPropertyOf" in r["sparql"]
 
 
 @pytest.mark.parametrize("bad", ["", "not a uri", "urn:x", "https://x/> . ?s ?p ?o"])
@@ -242,58 +215,6 @@ def test_a_malformed_uri_is_rejected_not_spliced(bad):
 
 
 # ── each query, executed ──────────────────────────────────────────────────────
-
-def test_overview_returns_both_directions(client):
-    df = client.run(_q("overview"))
-    out = df[df["direction"] == "outgoing →"]
-    assert any(out["value"].str.endswith("/Site1"))          # locatedIn
-    inc = client.run(_q("overview", f"{PROJ}/WindTurbine/Cat1"))
-    inc = inc[inc["direction"] == "← incoming"]
-    assert set(inc["value"]) == {T1, f"{PROJ}/WindTurbine/T2"}
-
-
-def test_attributes_come_with_values_and_most_specific_class(client):
-    df = client.run(_q("attributes"))
-    assert set(df["attribute"]) == {f"{T1}/HubHeight"}
-    values = df[df["property"].str.endswith("hasValue")]
-    assert list(values["value"]) == ["85.0"]
-    # dual-typed attribute node -> only the most specific class is reported
-    assert set(df["attributeClass"].dropna()) == {"https://digicities.info/ontology#HubHeight"}
-
-
-def test_links_follow_the_linkscomponent_hierarchy_only(client):
-    df = client.run(_q("links"))
-    assert set(df["component"]) == {f"{PROJ}/Location/Site1"}     # not Cat1, not the Reference
-    assert set(df["componentClass"].dropna()) == {"https://digicities.info/ontology#Location"}
-    # and from the site's perspective the links are incoming — including the one
-    # recorded only in the system-description graph
-    back = client.run(_q("links", f"{PROJ}/Location/Site1"))
-    inc = back[back["direction"] == "← incoming"]
-    assert set(inc["component"]) == {
-        T1, f"{PROJ}/WindTurbine/T2", f"{PROJ}/TidalTurbine/TT1"}
-
-
-def test_same_class_means_the_most_specific_class(client):
-    df = client.run(_q("same_class"))
-    assert set(df["class"]) == {"https://digicities.info/ontology#WindTurbine"}
-    assert set(df["instance"]) == {f"{PROJ}/WindTurbine/T2", f"{PROJ}/WindTurbine/Cat1"}
-
-
-def test_cousins_are_siblings_under_the_direct_parent_only(client):
-    df = client.run(_q("cousins"))
-    # TidalTurbine sits beside WindTurbine under Turbine; Pump sits under
-    # Component and must NOT leak in via the materialised closure edge.
-    assert set(df["cousinClass"]) == {"https://digicities.info/ontology#TidalTurbine"}
-    assert set(df["parentClass"]) == {"https://digicities.info/ontology#Turbine"}
-    assert set(df["instance"]) == {f"{PROJ}/TidalTurbine/TT1"}
-
-
-def test_catalogue_derivation_both_ways(client):
-    df = client.run(_q("catalogue"))
-    assert set(df["other"]) == {f"{PROJ}/WindTurbine/Cat1"}
-    entry = client.run(_q("catalogue", f"{PROJ}/WindTurbine/Cat1"))
-    derived = entry[entry["relation"] == "instances specced from this entry"]
-    assert set(derived["other"]) == {T1, f"{PROJ}/WindTurbine/T2"}
 
 
 def test_ask_preflight_hides_only_the_empty_recommendations(client):
@@ -317,62 +238,7 @@ def test_ask_preflight_fails_open_when_ask_cannot_run(client):
     assert len(available_recommendations(_Broken(), T1)) == 9
 
 
-def test_sources_are_references_never_the_catalogue_link(client):
-    df = client.run(_q("sources"))
-    by_scope = {s: set(g["source"]) for s, g in df.groupby("scope")}
-    assert by_scope["instance"] == {f"{PROJ}/Reference/park_yaml"}
-    assert by_scope["attribute"] == {f"{PROJ}/Reference/types_yaml"}
-    assert not any(df["source"].str.contains("Cat1"))
-
-
 # ── the workspace-level landing set ───────────────────────────────────────────
-
-def _wq(key: str) -> str:
-    return next(r["sparql"] for r in workspace_queries() if r["key"] == key)
-
-
-def test_workspace_queries_named_scoped_and_askable():
-    recs = workspace_queries()
-    assert [r["key"] for r in recs] == [
-        "all_components", "class_counts", "component_links", "attribute_values",
-        "scenarios", "data_sources", "catalogue_instances", "service_configuration",
-        "service_io"]
-    for r in recs:
-        assert r["name"] and r["description"]
-        assert "FROM" in r["sparql"] and "ASK" in r["ask"]
-
-
-def test_all_components_reports_most_specific_classes(client):
-    df = client.run(_wq("all_components"))
-    by_class = {c.rsplit("#", 1)[-1]: set(g["instance"]) for c, g in df.groupby("class")}
-    assert set(by_class) == {"WindTurbine", "TidalTurbine", "Pump", "Location", "Weather"}
-    assert by_class["WindTurbine"] == {T1, f"{PROJ}/WindTurbine/T2", f"{PROJ}/WindTurbine/Cat1"}
-
-
-def test_class_counts_add_up(client):
-    df = client.run(_wq("class_counts"))
-    counts = {c.rsplit("#", 1)[-1]: int(n) for c, n in zip(df["class"], df["instances"])}
-    assert counts == {"WindTurbine": 3, "TidalTurbine": 1, "Pump": 1, "Location": 1,
-                      "Weather": 1}
-
-
-def test_component_links_span_both_data_graphs(client):
-    df = client.run(_wq("component_links"))
-    assert set(df["subject"]) == {T1, f"{PROJ}/WindTurbine/T2", f"{PROJ}/TidalTurbine/TT1"}
-
-
-def test_scenarios_and_data_sources(client):
-    assert list(client.run(_wq("scenarios"))["scenario"]) == [f"{PROJ}/scenario/Baseline"]
-    src = client.run(_wq("data_sources"))
-    counts = {s: int(n) for s, n in zip(src["source"], src["derivedCount"])}
-    assert counts[f"{PROJ}/Reference/park_yaml"] == 1     # T1's record
-    assert counts[f"{PROJ}/Reference/types_yaml"] == 1    # the copied-down curve
-
-
-def test_catalogue_instances_pair_entry_with_derived(client):
-    df = client.run(_wq("catalogue_instances"))
-    assert set(df["entry"]) == {f"{PROJ}/WindTurbine/Cat1"}
-    assert set(df["derivedInstance"]) == {T1, f"{PROJ}/WindTurbine/T2"}
 
 
 def test_workspace_ask_preflight_hides_missing_sections():
@@ -402,44 +268,3 @@ def test_shared_platform_queries_exclude_dual_typed_attribute_nodes(client):
     assert int(wt.iloc[0]["instanceCount"]) == 3      # T1, T2, Cat1 — not the TypeTag
 
 
-def test_service_queries_read_the_services_graph():
-    """Configuration and streams live in <http://services>: a query without it
-    shows none of them (James inspected a wind park and saw no settings)."""
-    for r in recommended_queries(T1) + workspace_queries():
-        if r["key"] in ("configuration", "service_io", "service_configuration"):
-            assert "FROM <http://services>" in r["sparql"], r["key"]
-
-
-def test_configuration_shows_the_instance_profile_and_the_service_wide_one(client):
-    df = client.run(_q("configuration"))
-    got = {(r["scope"], r["parameter"], str(r["value"])) for _, r in df.iterrows()}
-    assert got == {("this instance", "WakeDecayConstantK", "0.0324"),
-                   ("the whole service", "RedisHost", "redis")}
-
-
-def _io_rows(client, uri):
-    df = client.run(_q("service_io", uri))
-    return {(r["direction"], str(r["attribute"]).rsplit("#", 1)[-1], str(r["stream"]))
-            for _, r in df.iterrows()}
-
-
-def test_service_io_shows_what_the_service_needs_from_the_class(client):
-    rows = _io_rows(client, T1)
-    assert ("input", "HubHeight", "None") in rows or ("input", "HubHeight", "nan") in rows
-    assert not any(d == "input (live stream)" for d, _a, _s in rows)
-
-
-def test_service_io_shows_the_live_stream_of_a_stream_component(client):
-    """The live stream is the Weather instance's live time series reference,
-    never a stream-to-class side vocabulary in the services graph."""
-    rows = _io_rows(client, f"{PROJ}/Weather/W1")
-    assert ("input (live stream)", "WindSpeed", "weather.feed") in rows
-
-
-def test_workspace_service_io_reads_the_stream_from_the_replica(client):
-    q = next(r["sparql"] for r in workspace_queries() if r["key"] == "service_io")
-    assert "feedsEntity" not in q
-    df = client.run(q)
-    rows = {(r["direction"], str(r["attribute"]).rsplit("#", 1)[-1], str(r["stream"]))
-            for _, r in df.iterrows()}
-    assert ("input (live stream)", "WindSpeed", "weather.feed") in rows

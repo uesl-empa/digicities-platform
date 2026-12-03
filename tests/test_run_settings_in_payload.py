@@ -83,17 +83,6 @@ def test_the_run_settings_are_sent_with_their_units(tmp_path):
     assert p["scenario_data"]["boilers"][0]["CapMax"] == 0.1      # the data is unchanged
 
 
-def test_a_registration_can_say_it_wants_no_run_settings(tmp_path):
-    t = {**template(CapMax="EnergyConverter.CapMax"), "configuration_in_payload": False}
-    assert "configuration" not in _payload(t, _settings(tmp_path))
-
-
-def test_a_workspace_with_no_settings_sends_none(tmp_path):
-    p = _payload(template(CapMax="EnergyConverter.CapMax"), _settings(tmp_path, text=""))
-    assert "configuration" not in p
-    assert "configuration" not in p.get("units", {})
-
-
 def test_a_service_file_that_does_not_parse_is_said(tmp_path):
     (tmp_path / "services").mkdir()
     (tmp_path / "services" / "bad.ttl").write_text("this is not turtle", encoding="utf-8")

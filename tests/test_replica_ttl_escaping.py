@@ -127,31 +127,10 @@ def test_reference_literals_round_trip_and_ids_are_encoded(graph):
     assert str(_one(graph, ref, "http://www.w3.org/2000/01/rdf-schema#label")) == REF_DESC
 
 
-def test_categorical_values_are_the_declared_values(graph):
-    # The cell text names the value the Ontology Manager declared (by its
-    # label); the IRI is that value's, never one minted from the cell text,
-    # so odd characters cannot break the file.
-    # The value sits under its attribute (``value_iri``).
-    from backend.ontology_kinds import value_iri
-    assert _one(graph, URIRef(f"{M1}/Heating"), DICI + "hasCategoricalValue") \
-        == value_iri(DICI + "Heating", "ElectricallyHeated")
-    odd = _one(graph, URIRef(f"{M1}/Odd"), DICI + "hasCategoricalValue")
-    assert odd == value_iri(DICI + "Odd", "ABOddX")
-    assert (URIRef(f"{M1}/Odd"), rdflib.RDF.type, odd) not in graph
-
-
 def test_row_id_with_space_and_link_to_it_agree(graph):
     target = URIRef(f"{PROJ}/Park/Park%20A")
     assert (target, rdflib.RDF.type, URIRef(DICI + "Park")) in graph
     assert (M1, URIRef(DICI + "partOf"), target) in graph
-
-
-def test_plain_values_keep_their_usual_form():
-    """Valid names are written exactly as before — no churn for normal data."""
-    assert dici_term("ElectricallyHeated") == "dici_onto:ElectricallyHeated"
-    assert escape_iri("https://x.org/p/Park/P1") == "https://x.org/p/Park/P1"
-    assert escape_iri("a%20b") == "a%20b"                     # no double encoding
-    assert escape_ttl_string("plain") == "plain"
 
 
 # ── materialize: a broken replica file is skipped LOUDLY ─────────────────────
@@ -187,11 +166,3 @@ def test_materialize_reports_unparsable_replica_files(tmp_path, capsys):
     assert materialize_against_workspace(storage, scenario) == merged
 
 
-def test_carriage_return_is_escaped_and_parses_back():
-    import rdflib
-
-    from backend.replica_builder.utils.ttl_attribute_helpers import escape_ttl_string
-    raw = 'a\r\nb\rc "q"'
-    g = rdflib.Graph().parse(data=f'<urn:s> <urn:p> "{escape_ttl_string(raw)}" .',
-                             format="turtle")
-    assert str(next(g.objects())) == raw

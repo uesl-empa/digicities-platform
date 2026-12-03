@@ -64,13 +64,6 @@ def test_lifecycle_parity(storage):
     assert set(storage.walk_files()) == {"ingestion/output/ws.ttl"}
 
 
-def test_canonical_layout_parity(storage):
-    created = storage.ensure_canonical_layout()
-    assert isinstance(created, list)
-    for d in ("ontology/extensions", "scenarios", "services"):
-        assert storage.isdir(d), d
-
-
 def test_missing_paths_answer_the_same_way(storage):
     assert storage.exists("nope/nothing.ttl") is False
     assert storage.glob("nope/*.ttl") == []

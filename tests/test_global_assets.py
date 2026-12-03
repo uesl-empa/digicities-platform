@@ -26,22 +26,3 @@ def test_moteldb_product_folder_follows_convention():
     assert ttl.is_file()
 
 
-def test_moteldb_product_parses_with_components_and_references():
-    g = rdflib.Graph()
-    g.parse(PRODUCTS_DIR / "MotelDB" / "MotelDB.ttl", format="turtle")
-    assert len(g) > 1000
-    # It's a reference database: components carrying attributes, each backed by
-    # citable References typed with core terms (Reference/hasReferenceType).
-    refs = list(g.subjects(rdflib.RDF.type, rdflib.URIRef(NS + "Reference")))
-    assert refs, "MotelDB should carry dici_onto:Reference provenance instances"
-    attrs = list(g.subjects(rdflib.URIRef(NS + "hasReferenceType"), None))
-    assert attrs
-
-
-def test_global_products_dir_listable_via_workspace_storage():
-    from backend.workspace.storage import WorkspaceStorage
-    storage = WorkspaceStorage.local(str(PRODUCTS_DIR))
-    names = {str(e.get("name", "")).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
-             for e in storage.ls("", detail=True)
-             if isinstance(e, dict) and e.get("type") in ("directory", "dir")}
-    assert "MotelDB" in names

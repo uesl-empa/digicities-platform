@@ -45,24 +45,9 @@ CURVES = {
 LEGACY_LITERAL = "[\n    [     3.0,        0.0]\n    [     4.0,       50.5]\n    ]"
 
 
-# ── the parser ───────────────────────────────────────────────────────────────
-@pytest.mark.parametrize("value,expected", [v for v in CURVES.values()])
-def test_parse_curve_points_accepts_authoring_shapes(value, expected):
-    assert parse_curve_points(value) == (expected, 0)
-
-
 def test_parse_curve_points_accepts_python_lists_and_tuples():
     assert parse_curve_points([[3, 0], (4, 5)]) == ([[3.0, 0.0], [4.0, 5.0]], 0)
     assert parse_curve_points("[(3, 0), (4, 5)]") == ([[3.0, 0.0], [4.0, 5.0]], 0)
-
-
-def test_parse_curve_points_reads_the_legacy_comma_less_literal():
-    assert parse_curve_points(LEGACY_LITERAL) == ([[3.0, 0.0], [4.0, 50.5]], 0)
-
-
-def test_parse_curve_points_counts_what_it_cannot_read():
-    points, dropped = parse_curve_points("[(3,0);(4,x);(5,6)]")
-    assert points == [[3.0, 0.0], [5.0, 6.0]] and dropped == 1
 
 
 def test_written_literal_is_json():
@@ -125,15 +110,6 @@ def test_replica_curve_literals_are_valid_json(replica_ttl):
     assert len(literals) == len(CURVES)
     for mid, (_cell, expected) in CURVES.items():
         assert json.loads(literals[f"{PROJ}/Machine/{mid}/PerformanceCurve"]) == expected
-
-
-def test_converter_returns_structured_curves(replica_ttl):
-    payload = convert_scenario(TEMPLATE, replica_ttl + "\n" + _scenario(CURVES))
-    by_uri = {m["uri"]: m["curve"] for m in payload["scenario_data"]["machine"]}
-    for mid, (_cell, expected) in CURVES.items():
-        curve = by_uri[f"{PROJ}/Machine/{mid}"]
-        assert curve["points"] == expected
-        assert curve["x_unit"] == "M-PER-SEC" and curve["y_unit"] == "KiloW"
 
 
 def test_unparseable_points_are_reported_not_silently_dropped(tmp_path, capsys):

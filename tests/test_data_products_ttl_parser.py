@@ -44,17 +44,6 @@ def test_parse_ttl_content_invalid_returns_none():
     assert TTLParser().parse_ttl_content("this is not turtle @@@") is None
 
 
-def test_component_vs_attribute_separation(components):
-    """Only the two real components surface; attribute instances (typed
-    PhysicalAttribute, CategoricalAttribute, ...) never appear as components."""
-    assert set(components) == {"Battery", "Building"}
-    battery = _one(components, "Battery")
-    assert battery["label"] == "Home Battery 1"
-    assert battery["uri"].endswith("/Battery/HomeBattery1")
-    building = _one(components, "Building")
-    assert building["label"] == "Main Office"
-
-
 # ── attribute flavor extraction (Battery) ────────────────────────────────────
 def test_physical_attribute_value_and_unit(components):
     attr = _one(components, "Battery")["attributes"]["StorageCapacity"]

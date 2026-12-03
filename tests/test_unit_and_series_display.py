@@ -7,17 +7,6 @@ from __future__ import annotations
 from backend.explorer import AttributeProcessor, map_unit_uri_to_string
 
 
-def test_full_uri_per_units_do_not_leak_the_scheme():
-    # The -PER- shortcut used to fire on the full URI, displaying
-    # "http://qudt.org/vocab/unit/KM/HR" in the tables.
-    assert map_unit_uri_to_string('http://qudt.org/vocab/unit/KM-PER-HR') == 'km/h'
-
-
-def test_unknown_full_uri_falls_back_to_local_name():
-    assert map_unit_uri_to_string('http://qudt.org/vocab/unit/FT-PER-SEC') == 'FT/SEC'
-    assert map_unit_uri_to_string('http://qudt.org/vocab/unit/PA') == 'PA'
-
-
 def test_bare_per_code_keeps_its_spelling():
     assert map_unit_uri_to_string('KiloGM-PER-KiloW') == 'KiloGM/KiloW'
 

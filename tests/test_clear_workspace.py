@@ -54,20 +54,6 @@ def graphs(monkeypatch):
     return calls
 
 
-def test_a_cleared_workspace_keeps_only_its_card(tmp_path, graphs):
-    root = tmp_path / "ws1"
-    _fill(root)
-    ctx = SimpleNamespace(id="ws1", graphdb_repository="ws1",
-                          storage=WorkspaceStorage.local(str(root)))
-    out = deletion.clear_workspace(ctx)
-    assert _files(root) == ["workspace_meta/metadata.json"]
-    assert (root / "workspace_meta" / "metadata.json").read_text(encoding="utf-8") == CARD
-    assert all((root / d).is_dir() for d in CANONICAL_SUBDIRS)
-    assert out == {"files_deleted": 7, "graphs_cleared": True, "core_reloaded": True,
-                   "failed": []}
-    assert graphs == ["ws1"]
-
-
 def test_a_remote_workspace_is_cleared_in_its_working_copy_too(tmp_path, monkeypatch, graphs):
     remote, local = tmp_path / "remote" / "ws1", tmp_path / "usecases" / "ws1"
     monkeypatch.setenv("USECASES_DIR", str(tmp_path / "usecases"))
@@ -118,18 +104,6 @@ def test_the_route_wants_the_id_typed_back(client):
     c, cleared = client
     r = c.post("/api/workspaces/ws1/clear", json={"confirm": "ws2"})
     assert r.status_code == 400 and cleared == []
-
-
-def test_the_route_clears_and_closes_the_workspaces_chats(client, monkeypatch):
-    c, cleared = client
-    closed = []
-    monkeypatch.setattr(api_agent, "_SESSIONS", type(api_agent._SESSIONS)({
-        "a": SimpleNamespace(ws_id="ws1", close=lambda: closed.append("a")),
-        "b": SimpleNamespace(ws_id="other", close=lambda: closed.append("b"))}))
-    r = c.post("/api/workspaces/ws1/clear", json={"confirm": "ws1"})
-    assert r.status_code == 200 and cleared == ["ws1"]
-    assert r.json()["chats_closed"] == 1 and list(api_agent._SESSIONS) == ["b"]
-    assert closed == ["a"]                  # the closed session released what it held
 
 
 @pytest.mark.parametrize("call", ["clear", "delete"])

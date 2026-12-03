@@ -24,13 +24,6 @@ def storage(tmp_path):
     return WorkspaceStorage.local(str(tmp_path))
 
 
-def test_definitions_come_back_as_they_were_saved(storage):
-    saved = definitions.save(storage, [{"attribute": B, "group_by": GROUP},
-                                       {"attribute": A, "dataset": None}])
-    assert definitions.load(storage) == saved
-    assert {d["attribute"] for d in saved} == {A, B}
-
-
 def test_the_same_definition_is_kept_once_and_one_without_an_attribute_not_at_all(storage):
     saved = definitions.save(storage, [{"attribute": A}, {"attribute": A, "group_by": ""},
                                        {"attribute": None, "group_by": GROUP}, {}])

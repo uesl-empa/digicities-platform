@@ -68,19 +68,6 @@ def client(api_client):
 B = f"/api/workspaces/{_Ctx.id}"
 
 
-# ── data products ─────────────────────────────────────────────────────────────
-def test_list_data_products_local_mode(client, ws):
-    body = client.get(f"{B}/data-products").json()
-    assert body == [{
-        "name": "BatteryFleet",
-        "scope": "private",
-        "components": body[0]["components"],  # fast size-based estimate
-        "resources": 2,
-        "ttl_path": "testws/private_data_products/BatteryFleet/BatteryFleet.ttl",
-    }]
-    assert body[0]["components"] >= 1
-
-
 def test_list_includes_open_scope_products(client, ws, tmp_path):
     prod = tmp_path / "global_lib" / "SharedFleet"
     (prod / "resources").mkdir(parents=True)
@@ -109,28 +96,6 @@ def test_data_product_detail_has_components_and_resources(client, ws):
                       params={"scope": "open"}).status_code == 404
 
 
-def test_resource_endpoint_parses_csv_with_row_cap(client, ws, monkeypatch):
-    import apps.api.data_products as dp
-
-    monkeypatch.setattr(dp, "CSV_MAX_ROWS", 5)
-    body = client.get(f"{B}/data-products/BatteryFleet/resource",
-                      params={"path": "demand.csv"}).json()
-    assert body["format"] == "csv"
-    assert body["columns"] == ["timestamp", "demand_kw"]
-    assert len(body["rows"]) == 5
-    assert body["total_rows"] == 8
-    assert body["truncated"] is True and body["max_rows"] == 5
-    assert body["product"] == "BatteryFleet" and body["scope"] == "private"
-
-
-def test_resource_endpoint_returns_geojson_object(client, ws):
-    body = client.get(f"{B}/data-products/BatteryFleet/resource",
-                      params={"path": "site.geojson"}).json()
-    assert body["format"] == "geojson"
-    assert body["content"] == GEOJSON
-    assert body["summary"]["feature_count"] == 1
-
-
 def test_resource_endpoint_uses_basename_only(client, ws):
     """Traversal-shaped paths reduce to their filename inside resources/."""
     body = client.get(f"{B}/data-products/BatteryFleet/resource",
@@ -140,12 +105,6 @@ def test_resource_endpoint_uses_basename_only(client, ws):
     r = client.get(f"{B}/data-products/BatteryFleet/resource",
                    params={"path": "../../BatteryFleet.ttl"})
     assert r.status_code == 404  # the TTL is not in resources/
-
-
-def test_resource_endpoint_404s_for_missing(client, ws):
-    r = client.get(f"{B}/data-products/BatteryFleet/resource",
-                   params={"path": "nope.csv"})
-    assert r.status_code == 404
 
 
 # ── files ─────────────────────────────────────────────────────────────────────

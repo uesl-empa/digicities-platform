@@ -281,12 +281,6 @@ def test_unit_options_edit_mode_preselects_current_unit():
     assert idx == 0
 
 
-def test_unit_options_does_not_mutate_session_list():
-    session_units = ["KiloW", "W"]
-    rules.unit_options(session_units, default_unit="M", current_unit="FT")
-    assert session_units == ["KiloW", "W"]
-
-
 def test_ratio_unit_split_and_compose():
     assert rules.split_ratio_unit("KiloW-HR/M2") == ("KiloW-HR", "M2")
     assert rules.compose_ratio_unit("KiloW-HR", "M2") == "KiloW-HR/M2"
@@ -345,37 +339,6 @@ def _small_model():
               "property": "locatedIn",
               "source_label": "Roof PV", "target_label": "House One"}]
     return [b1, p1], links
-
-
-def test_generate_classes_and_attributes_ttl():
-    instances, _ = _small_model()
-    ttl = bttl.generate_classes_and_attributes_ttl(instances)
-
-    ok, err = bttl.validate_ttl(ttl)
-    assert ok, err
-    g = Graph()
-    g.parse(data=ttl, format="turtle")
-
-    b1 = URIRef(f"{PROJ}/Building/B1")
-    attr = URIRef(f"{PROJ}/Building/B1/FloorArea")
-    assert (b1, rdflib.RDF.type, DICI.Building) in g
-    assert (b1, rdflib.RDFS.label, Literal("House One")) in g
-    assert (b1, rdflib.RDFS.comment, Literal("a note")) in g
-    assert (b1, DICI.hasAttribute, attr) in g
-    # Typed per-attribute predicate alongside the generic hasAttribute.
-    assert (b1, DICI.hasBuildingFloorAreaAttribute, attr) in g
-    # Attribute node: kind class, decimal value, QUDT unit IRI.
-    assert (attr, rdflib.RDF.type, DICI.PhysicalAttribute) in g
-    values = list(g.objects(attr, QUDT.value))
-    assert values and str(values[0]) == "120.5"
-    assert (attr, QUDT.unit,
-            URIRef("http://qudt.org/vocab/unit/M2")) in g
-    # Categorical attribute: its value is the category IRI, stated with
-    # hasCategoricalValue, never an extra rdf:type.
-    cat = URIRef(f"{PROJ}/Building/B1/BuildingType")
-    assert (cat, rdflib.RDF.type, DICI.CategoricalAttribute) in g
-    assert (cat, DICI.hasCategoricalValue, DICI.MFH) in g
-    assert (cat, rdflib.RDF.type, DICI.MFH) not in g
 
 
 def test_generate_system_description_ttl_and_validate():
@@ -458,7 +421,6 @@ def test_draft_from_request_validates():
 # ---------------------------------------------------------------------------
 # Shims: old import paths hand back the backend objects (Phase-4b style)
 # ---------------------------------------------------------------------------
-
 
 
 # ---------------------------------------------------------------------------

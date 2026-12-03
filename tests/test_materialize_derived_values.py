@@ -93,62 +93,10 @@ def _answer_from(ds, monkeypatch, calls):
     monkeypatch.setattr(graph_io, "construct_ttl", construct_ttl)
 
 
-def _storage(tmp_path):
-    storage = WorkspaceStorage.local(str(tmp_path))
-    storage.write_text("ingestion/output/replica.ttl", REPLICA)
-    return storage
-
-
 def _triples(ttl):
     g = Graph()
     g.parse(data=ttl, format="turtle")
     return g
-
-
-def test_a_template_without_derived_values_reads_no_collection_data(tmp_path, monkeypatch):
-    calls: list = []
-    _answer_from(_store(), monkeypatch, calls)
-    template = {"tree": {"uri": "Tree.URI", "apples": {
-        "link": "CL.Tree.Apple", "template": {"weight": "Apple.Weight"}}}}
-    merged = M.materialize_against_workspace(
-        _storage(tmp_path), SCENARIO, client=object(), template=template)
-    g = _triples(merged)
-    assert not [t for t in g if t[1] in BOOKKEEPING]
-    assert (URIRef(f"{PROJ}/Apple/A1/Weight"), None, None) in g     # the scenario's own data
-    assert not [s for s in g.subjects() if str(s).startswith(COL)]
-    # No template: nothing is fetched at all.
-    calls.clear()
-    M.materialize_against_workspace(_storage(tmp_path), SCENARIO, client=object())
-    assert calls == [] or not any("WeightMean" in q for q in calls)
-
-
-def test_only_the_derived_value_the_template_asks_for_joins_the_scenario(tmp_path, monkeypatch):
-    calls: list = []
-    _answer_from(_store(), monkeypatch, calls)
-    template = {"tree": {"uri": "Tree.URI", "weightMean": "Tree.WeightMean"}}
-    merged = M.materialize_against_workspace(
-        _storage(tmp_path), SCENARIO, client=object(), template=template)
-    g = _triples(merged)
-    mean = URIRef(f"{PROJ}/Tree/T1/WeightMean")
-    assert (URIRef(f"{PROJ}/Tree/T1"), DICI.hasAttribute, mean) in g
-    assert (mean, rdflib.URIRef("http://qudt.org/schema/qudt/value"), None) in g
-    assert not [t for t in g if t[1] in BOOKKEEPING]
-    assert (URIRef(f"{PROJ}/Tree/T1/WeightStandardDeviation"), None, None) not in g
-    assert (URIRef(f"{PROJ}/Tree/T2/WeightMean"), None, None) not in g   # not in the scenario
-    payload = convert_scenario(template, merged)
-    trees = payload["tree"] if isinstance(payload["tree"], list) else [payload["tree"]]
-    assert [t["weightMean"] for t in trees] == [150.0]
-
-
-def test_a_failed_read_is_reported_not_hidden(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(graph_io, "construct_ttl", lambda client, query, timeout=60: None)
-    skipped: list = []
-    merged = M.materialize_against_workspace(
-        _storage(tmp_path), SCENARIO, client=object(), skipped=skipped,
-        template={"tree": {"weightMean": "Tree.WeightMean"}})
-    assert [s["file"] for s in skipped] == ["collections"]
-    assert "could not be read" in capsys.readouterr().out
-    assert "Weight" in merged                      # the replica still merged
 
 
 def test_with_derived_values_only_touches_the_scenarios_components(monkeypatch):

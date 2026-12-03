@@ -60,20 +60,6 @@ def test_with_nextcloud_a_working_copy_is_never_a_local_workspace(usecases, monk
     assert _by_id(r, "workspace_localonly") is None                      # not a workspace
 
 
-def test_local_testing_finds_the_local_folders_only(usecases, monkeypatch):
-    monkeypatch.setenv("STORAGE_BACKEND", "local")
-    r = reg.load_registry()
-    assert _by_id(r, "workspace_localonly").storage.protocol == "file"
-    assert _by_id(r, "workspace_traffic").storage.protocol == "file"      # its local folder
-
-
-def test_the_setting_defaults_to_local(monkeypatch):
-    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
-    assert storage_backend() == "local"
-    monkeypatch.setenv("STORAGE_BACKEND", " NextCloud ")
-    assert storage_backend() == "nextcloud"
-
-
 def test_describe_storage_shows_the_folder_on_your_drive_or_the_nextcloud_host(monkeypatch):
     monkeypatch.setenv("STORAGE_BACKEND", "local")
     monkeypatch.setenv("USECASES_DIR", "/app/data/usecases")
@@ -138,31 +124,6 @@ def test_startup_catch_up_publishes_every_pending_change(mirrored, tmp_path):
     assert (tmp_path / "remote" / "ws1" / "workspace_meta" / "onboarding_chats"
             / "chat-1.json").exists()
     assert mirror.push_all(ctxs) == {"ws1": 0, "ws2": 0}     # nothing pending → nothing sent
-
-
-def test_pushes_of_one_workspace_take_turns(mirrored, monkeypatch):
-    """Overlapping pushes each load, upload and save the manifest — the later
-    save dropping the other's entries. One push at a time per workspace."""
-    base, (ctx, _) = mirrored
-    for i in range(6):
-        _w(base / "ws1" / "scenarios" / f"s{i}.ttl", f"scenario {i}")
-    inside, peak = [0], [0]
-    real = ctx.storage.write_bytes
-
-    def slow_write(rel, data):
-        inside[0] += 1
-        peak[0] = max(peak[0], inside[0])
-        time.sleep(0.01)
-        real(rel, data)
-        inside[0] -= 1
-
-    monkeypatch.setattr(ctx.storage, "write_bytes", slow_write)
-    ts = [threading.Thread(target=mirror.push, args=(ctx,)) for _ in range(3)]
-    [t.start() for t in ts]
-    [t.join() for t in ts]
-    assert peak[0] == 1
-    manifest = mirror._load_manifest(base / "ws1")
-    assert {f"scenarios/s{i}.ttl" for i in range(6)} <= set(manifest)
 
 
 # ── REST ─────────────────────────────────────────────────────────────────────

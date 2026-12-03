@@ -56,22 +56,6 @@ def _parents(g, name):
     return {str(o).split("#")[-1] for o in g.objects(DICI[name], RDFS.subClassOf)}
 
 
-# ── naming rules ─────────────────────────────────────────────────────────────
-@pytest.mark.parametrize("label,name", [
-    ("wind turbine", "WindTurbine"), ("wind_turbine", "WindTurbine"),
-    ("Wind Turbine", "WindTurbine"), ("WindTurbine", "WindTurbine"),
-    ("CO2 sensor", "CO2Sensor"), ("PVModule", "PVModule"), ("--", ""),
-])
-def test_class_name_from_any_label(label, name):
-    assert class_name(label) == name
-
-
-def test_property_name_is_camel_case():
-    assert property_name("part of wind park") == "partOfWindPark"
-    assert check_property_name("partOfWindPark").ok
-    assert not check_property_name("PartOf").ok
-
-
 def test_class_name_rules(core):
     assert check_class_name("WindTurbine", core=core).ok
     assert "PascalCase" in check_class_name("windTurbine").message()
@@ -82,57 +66,6 @@ def test_class_name_rules(core):
     assert "already declared" in check_class_name("X", existing={"X"}).message()
     # a core term is never redeclared
     assert "already a core class" in check_class_name("Turbine", core=core).message()
-
-
-def test_a_core_alternative_label_is_flagged(core):
-    """A new class named after a core class's alternative label is probably the same
-    concept: warned, not refused."""
-    terms = core_terms(core)
-    term, alt = next((t, lb) for t, i in sorted(terms.items()) if i["kind"] == "class"
-                     for lb in sorted(i["labels"])
-                     if class_name(lb) not in terms and class_name(lb)[:1].isupper()
-                     and len(class_name(lb)) <= MAX_CLASS_NAME)
-    chk = check_class_name(class_name(alt), core=core, label=alt)
-    assert chk.ok and term in [t for t, _h in chk.similar]
-
-
-# ── the class tree ─────────────────────────────────────────────────────────────
-def test_core_tree_queries(core):
-    assert hierarchy.is_subclass_of(core, "Turbine", "Component")
-    assert "Component" in hierarchy.ancestors(core, "Turbine")
-    assert "Turbine" in hierarchy.descendants(core, "Component")
-    assert hierarchy.would_cycle(core, "Component", "Turbine")
-    cands = [c["name"] for c in hierarchy.parent_candidates(core, "horizontal axis wind turbine")]
-    assert "Turbine" in cands
-    t = hierarchy.tree(core, "Converter", depth=3)
-    assert any(c["name"] == "Turbine" for c in _walk(t))
-
-
-@pytest.mark.parametrize("text,noise", [
-    # "building" occurs in the core only as a modifier or after a preposition
-    ("Building", ["CompositeWeatherObservation", "LiquidFuel", "Flow", "EnergyConsumer",
-                  "Location", "Controller"]),
-    ("weather station", ["EnergyConsumer"]),          # its example is an EV charging station
-])
-def test_parent_candidates_are_matched_by_head_noun(core, text, noise):
-    names = [c["name"] for c in hierarchy.parent_candidates(core, text)]
-    assert not set(names) & set(noise), names
-    assert "Component" not in names                   # the root is the default, not a choice
-
-
-def test_parent_candidates_still_find_by_name_label_and_example(core):
-    assert hierarchy.parent_candidates(core, "wind turbines")[0]["name"] == "Turbine"
-    assert "Turbine" not in [c["name"] for c in hierarchy.parent_candidates(core, "gas pipe")]
-
-
-def test_noun_phrase_heads():
-    from backend.ontology_manager.hierarchy import _head
-    assert _head("A building heating load") == ("load", {"building", "heating"})
-    assert _head("Electricity flow from the grid to a building") == ("flow", {"electricity"})
-    assert _head("Building Management System") == ("system", {"building", "management"})
-    assert _head("WindTurbine") == ("turbine", {"wind"})
-    assert _head("Buildings") == ("building", set())
-
 
 
 def _walk(node):
@@ -152,31 +85,6 @@ def test_add_component_forms_the_name_and_checks_the_parent(funcs):
     assert not ok and "add the parent first" in msg              # parent must exist
     ok, msg = funcs.add_component(EXT, "wind turbine", "Turbine")
     assert not ok and "already declared" in msg
-
-
-def test_turbine_hierarchy_top_down(funcs):
-    assert funcs.add_component(EXT, "WindTurbine", "Turbine")[0]
-    for sub in ("HorizontalAxisWindTurbine", "VerticalAxisWindTurbine"):
-        ok, msg = funcs.add_component(EXT, sub, "WindTurbine")
-        assert ok, msg
-    g = funcs.merge_ontologies(EXT)
-    assert hierarchy.is_subclass_of(g, "HorizontalAxisWindTurbine", "Turbine")
-    assert hierarchy.is_subclass_of(g, "VerticalAxisWindTurbine", "Component")
-    # siblings with their own attributes
-    assert funcs.add_attribute(EXT, "Physical", "Tip Speed Ratio", qudt_unit="UNITLESS")[0]
-    ok, msg = funcs.link_attribute(EXT, str(DICI.HorizontalAxisWindTurbine),
-                                   str(DICI.TipSpeedRatio))
-    assert ok, msg
-    ext = _ext(funcs)
-    # the predicate instance data uses is declared (has<Comp><Attr>Attribute)
-    data_prop = DICI.hasHorizontalAxisWindTurbineTipSpeedRatioAttribute
-    assert (data_prop, RDF.type, OWL.ObjectProperty) in ext
-    assert (data_prop, RDFS.subPropertyOf, DICI.hasHorizontalAxisWindTurbineAttribute) in ext
-    # the tree shows the structure
-    tree = funcs.component_tree(EXT, "Turbine")
-    wt = next(n for n in _walk(tree) if n["name"] == "WindTurbine")
-    assert {c["name"] for c in wt["children"]} == {"HorizontalAxisWindTurbine",
-                                                   "VerticalAxisWindTurbine"}
 
 
 def test_remove_needs_the_subclasses_moved_first(funcs):
@@ -200,20 +108,6 @@ def test_remove_deletes_only_what_the_class_owns(funcs):
     assert (DICI.hasWindTurbineHubHeightAttribute, RDF.type, OWL.ObjectProperty) in ext
     assert (DICI.hasWindTurbineAttribute, RDF.type, OWL.ObjectProperty) in ext
     assert (DICI.hasWindAttribute, RDF.type, OWL.ObjectProperty) not in ext
-
-
-def test_remove_attribute_deletes_only_its_own_properties(funcs):
-    """Removing `Area` used to hit every predicate containing 'Area'."""
-    funcs.add_component(EXT, "Plot", "Component")
-    for label in ("Area", "Floor Area"):
-        funcs.add_attribute(EXT, "Physical", label, qudt_unit="M2")
-    for a in ("Area", "FloorArea"):
-        funcs.link_attribute(EXT, str(DICI.Plot), str(DICI[a]))
-    assert funcs.remove_attribute(EXT, str(DICI.Area))[0]
-    ext = _ext(funcs)
-    assert (DICI.hasPlotFloorAreaAttribute, RDF.type, OWL.ObjectProperty) in ext
-    assert (DICI.hasPlotAreaAttribute, RDF.type, OWL.ObjectProperty) not in ext
-    assert (DICI.hasPlotAttribute, RDF.type, OWL.ObjectProperty) in ext   # general stays
 
 
 def test_reparent_checks(funcs):

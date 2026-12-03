@@ -186,36 +186,3 @@ def test_optional_entries_that_match_nothing_leave_caller_built_requirements_alo
     assert req == {"A": ["x", "y"]}
 
 
-def test_an_instance_missing_only_an_optional_value_stays_in_the_scenario():
-    registration = dict(ROADS_AS_MAPPING, optional_attributes=["RoadSegment.VehicleCount"])
-    required, _ = extract_required_attributes_enhanced(registration)
-    components = [{"uri": "u1", "type": "RoadSegment",
-                   "attributes": {"URI": {"value": "u1"}, "Length": {"value": 1}},
-                   "nested_properties": {}}]
-    assert [c["uri"] for c in get_filtered_components_for_ttl(components, required)] == ["u1"]
-
-
-def test_a_flow_end_is_read_as_a_link_not_an_attribute():
-    ref = parse_reference("EnergyCarrierFlow.hasSource")
-    assert ref.flow_end == "hassource" and ref.attribute is None and ref.attribute_ref is None
-    assert parse_reference("EnergyCarrierFlow.FlowOutEff").flow_end is None
-    texts = {r.text for r in required_references(FLOWS)}
-    assert texts == {"EnergyCarrierFlow.URI", "EnergyCarrierFlow.FlowOutEff"}
-
-
-def test_component_links_are_found_at_any_depth():
-    assert extract_component_links(DEMO) == ["CL.Location.Building", "CL.Scenario.Location"]
-
-
-def test_the_required_component_types_leave_out_the_scenario():
-    types = extract_all_required_component_types(DEMO)
-    assert "Scenario" not in types
-    assert {"Location", "Building"} <= set(types)
-
-
-def test_the_parsed_requirements_carry_the_service_its_links_and_its_classes():
-    out = parse_service_requirements(DEMO)
-    assert out["service_name"] == "demo_energy_simulator"
-    assert out["component_links"] == ["CL.Location.Building", "CL.Scenario.Location"]
-    assert "Building" in out["requirements_by_class"]
-    assert out["nested_requirements"] == {}

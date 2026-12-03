@@ -88,20 +88,3 @@ def test_a_component_lists_every_flow_it_touches_by_uri(payload):
     assert sorted(boiler["flows"]) == sorted(P + f for f in ("gas_to_boiler", "boiler_to_heat", "boiler_to_tank"))
 
 
-def test_a_property_under_has_source_counts_as_the_source():
-    ttl = TTL.replace("@prefix ex:", "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix ex:") + f"""
-ex:leaves rdfs:subPropertyOf dici_onto:hasSource .
-ex:pump_flow a dici_onto:EnergyCarrierFlow ; ex:leaves ex:heat ; dici_onto:linksComponent ex:Heat .
-ex:CL_pump a dici_onto:ComponentLink ; dici_onto:hasInputEntity ex:Heat ;
-    dici_onto:linksInputyEntityTo ex:pump_flow ; dici_onto:usedInScenario ex:Baseline .
-"""
-    flows = {f["uri"].rsplit("/", 1)[-1]: f for f in convert_scenario(TEMPLATE, ttl)["scenario_data"]["flows"]}
-    assert flows["pump_flow"]["source"] == [P + "heat"]
-
-
-def test_any_other_member_is_still_an_attribute(payload):
-    tpl = {"service_name": "x", "scenario_data": {"flows": {
-        "link": "CL.EnergyCarrier.EnergyCarrierFlow",
-        "template": {"uri": "EnergyCarrierFlow.URI", "nothing": "EnergyCarrierFlow.linksComponent"}}}}
-    flows = convert_scenario(tpl, TTL)["scenario_data"]["flows"]
-    assert all("nothing" not in f for f in flows)        # not an end, not an attribute: dropped

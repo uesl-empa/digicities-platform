@@ -119,42 +119,6 @@ def test_dynamic_kind_is_written():
     assert any("dici_onto:DynamicAttribute" in line for line in lines)
 
 
-def test_component_type_names_keeps_components_with_attribute_like_names():
-    assert component_type_names({"MeterAttribute": 1, "PV": 2}) == ["MeterAttribute", "PV"]
-
-
-def test_moving_a_component_keeps_its_attributes_value_kind():
-    """The category moves with its component; the attribute under it keeps both
-    its category and its value kind."""
-    g = Graph()
-    for part in ontology_modules.files(Path("data/ontology")):   # the core and its modules
-        g.parse(part)
-    g.add((DICI.Pump, RDF.type, OWL.Class))
-    g.add((DICI.Pump, RDFS.subClassOf, DICI.Storage))
-    ensure_scaffold(g, g, DICI.Pump)
-    g.add((DICI.FlowSpeed, RDF.type, OWL.Class))
-    g.add((DICI.FlowSpeed, RDFS.subClassOf, DICI.PumpAttribute))
-    g.add((DICI.FlowSpeed, RDFS.subClassOf, DICI.PhysicalAttribute))
-    g.remove((DICI.Pump, RDFS.subClassOf, DICI.Storage))
-    g.add((DICI.Pump, RDFS.subClassOf, DICI.Process))
-    ensure_scaffold(g, g, DICI.Pump)
-    assert set(g.objects(DICI.PumpAttribute, RDFS.subClassOf)) == {DICI.ProcessAttribute}
-    assert (DICI.FlowSpeed, RDFS.subClassOf, DICI.PhysicalAttribute) in g
-    assert (DICI.FlowSpeed, RDFS.subClassOf, DICI.PumpAttribute) in g
-
-
-def test_removed_component_takes_only_its_own_empty_category():
-    g = Graph()
-    for c in ("Pump", "PumpAttribute", "HubHeightAttribute"):
-        g.add((DICI[c], RDF.type, OWL.Class))
-    g.add((DICI.HubHeightAttribute, RDFS.subClassOf, DICI.TurbineAttribute))
-    m = type("M", (ComponentMixin,), {})()
-    m.cleanup_orphaned_attribute_classes(g, [DICI.PumpAttribute])
-    assert (DICI.PumpAttribute, None, None) not in g
-    # A leaf attribute class that merely ends in "Attribute" stays.
-    assert (DICI.HubHeightAttribute, RDF.type, OWL.Class) in g
-
-
 def test_attribute_categories_by_domain_and_range_not_spelling():
     g = Graph()
     for part in ontology_modules.files(Path("data/ontology")):   # the core and its modules

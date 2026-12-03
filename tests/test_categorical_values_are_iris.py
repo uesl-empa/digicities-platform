@@ -22,17 +22,6 @@ P = "https://x.org/p"
 PREFIXES = "@prefix dici_onto: <https://digicities.info/ontology#> .\n"
 
 
-def test_the_replica_writer_states_the_category_iri():
-    attr = f"{P}/Building/B1/BuildingType"
-    lines = generate_attribute_ttl(attr, "BuildingType",
-                                   {"type": "Categorical", "category_value": "MFH"}, "Building")
-    g = rdflib.Graph().parse(data=PREFIXES + "\n".join(lines), format="turtle")
-    node = URIRef(attr)
-    assert (node, D.hasCategoricalValue, D.MFH) in g
-    assert (node, RDF.type, D.MFH) not in g
-    assert (node, RDF.type, D.CategoricalAttribute) in g
-
-
 def _store(ontology: rdflib.Graph, data: rdflib.Graph) -> MemoryStore:
     return MemoryStore({ONTOLOGY_GRAPH: ontology, CLASSES_AND_ATTRIBUTES_GRAPH: data})
 

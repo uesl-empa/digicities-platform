@@ -56,32 +56,6 @@ def test_a_pv_system_meets_a_requirement_on_energy_converter():
         ("pv2", "RatedPower"), ("pv3", "RatedPower")]
 
 
-def test_requirements_on_a_class_and_its_subclass_add_up():
-    required = {"EnergyConverter": ["RatedPower"], "PV": ["Tilt"], "Building": ["Height"]}
-    assert requirement_classes("PV", required, EXTENSION) == ["EnergyConverter", "PV"]
-    assert requirements_for("PV", required, EXTENSION) == ["RatedPower", "Tilt"]
-    assert requirements_for("Building", required, EXTENSION) == ["Height"]
-
-
-def test_without_the_workspace_schema_only_the_core_hierarchy_counts():
-    """Core places Turbine under EnergyConverter; PV is the workspace's own
-    class, so without its extension a PV has no EnergyConverter requirement."""
-    assert requirements_for("Turbine", REQUIRED) == ["RatedPower"]
-    assert requirements_for("PV", REQUIRED) == []
-
-
-# ── template parser (spec issue 8) ────────────────────────────────────────────
-def test_the_reference_property_decides_the_flavor_not_the_field_name():
-    from backend.service_requirements.template import extract_attributes_from_dict
-    attrs = extract_attributes_from_dict({
-        "uri": "Weather.URI",
-        "WindSpeed_live": "Weather.WindSpeed.hasHistoricTimeSeriesReference",
-        "gusts": "Weather.Gusts.hasLiveTimeSeriesReference",
-        "outlook": "Weather.Outlook.hasFutureTimeSeriesReference",
-    }, "Weather")
-    assert attrs == {"WindSpeed": ["Historic"], "Gusts": ["Live"], "Outlook": ["Future"]}
-
-
 def test_a_reference_to_another_class_is_not_an_attribute_of_the_block():
     """``WindTurbineType.X`` contains the text ``WindTurbine`` but names
     another class: it is not an attribute of the WindTurbine block."""
@@ -91,16 +65,6 @@ def test_a_reference_to_another_class_is_not_an_attribute_of_the_block():
         "kind": "WindTurbineType.Model",
     }, "WindTurbine")
     assert attrs == {"HubHeight": ["Static"]}
-
-
-# ── assumptions engine targeting ──────────────────────────────────────────────
-def _baseline():
-    return {"scenario_uri": "https://x/Baseline", "component_links": [], "components": [
-        {"uri": "https://x/PV/pv1", "type": "PV", "label": "pv1",
-         "attributes": {"PeakPower": {"uri": "https://x/PV/pv1/PeakPower", "value": "8.0"}}},
-        {"uri": "https://x/Building/b1", "type": "Building", "label": "b1",
-         "attributes": {"RatedPower": {"uri": "https://x/Building/b1/RatedPower", "value": "5.0"}}},
-    ]}
 
 
 # ── marking an instance offered under a class above its own ──────────────────

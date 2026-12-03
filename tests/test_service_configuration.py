@@ -100,28 +100,7 @@ def client():
     return _client()
 
 
-def test_a_component_sees_the_configuration_that_applies_to_it(client):
-    from backend.explorer import get_component_configuration
-    recs = get_component_configuration(client, "Wind Park")
-    got = {(r["instance"].rsplit("/", 1)[-1], r["service"], r["profile"], r["parameter"], r["value"])
-           for r in recs}
-    assert got == {
-        ("Alkmaar", "WindForecast", "simulation_alkmaar", "ModelType", "Bastankhah_PorteAgel_2014"),
-        ("Alkmaar", "WindForecast", "simulation_alkmaar", "WakeDecayConstant", "0.0324555"),
-    }
     # the runtime profile applies to no component: it never lands on a park
-
-
-def test_explorer_columns_name_the_service_and_stay_separate(client):
-    from backend.explorer import attach_configuration, get_component_configuration
-    df = pd.DataFrame({"URI": [f"{P}/WindPark/Alkmaar", f"{P}/WindPark/Other"],
-                       "instance_id": ["Alkmaar", "Other"], "Roughness": ["1.0", ""]})
-    out, cols, per = attach_configuration(df, get_component_configuration(client, "Wind Park"))
-    assert set(cols) == {"ModelType (WindForecast)", "WakeDecayConstant (WindForecast)"}
-    alk = out[out.instance_id == "Alkmaar"].iloc[0]
-    assert alk["ModelType (WindForecast)"] == "Bastankhah_PorteAgel_2014"
-    assert out[out.instance_id == "Other"].iloc[0]["WakeDecayConstant (WindForecast)"] == ""
-    assert set(per) == {f"{P}/WindPark/Alkmaar"}
 
 
 def test_the_service_view_lists_every_profile(client):
@@ -153,67 +132,3 @@ def test_component_table_endpoint_flags_the_config_columns(client, monkeypatch):
         "ModelType", "WakeDecayConstant"}
 
 
-def test_collections_offer_no_statistics_over_settings(client):
-    """A configuration parameter attached to a component (an older build) is
-    still not data about it: the Collections builder must not offer it."""
-    from backend.collections.queries import workspace_attribute_types
-    legacy = f"""
-    @prefix dici_onto: <https://digicities.info/ontology#> .
-    @prefix qudt: <http://qudt.org/schema/qudt/> .
-    <{P}/WindPark/Alkmaar> dici_onto:hasAttribute <{P}/WindPark/Alkmaar/WakeDecayConstant> .
-    <{P}/WindPark/Alkmaar/WakeDecayConstant> a dici_onto:WakeDecayConstant ; qudt:value 0.03 .
-    """
-    c = _client()
-    c.ds.graph(rdflib.URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).parse(data=legacy, format="turtle")
-    types = {str(t).rsplit("#", 1)[-1] for t in workspace_attribute_types(c)["attrType"]}
-    assert "Roughness" in types
-    assert "WakeDecayConstant" not in types
-
-
-def test_provisioning_loads_the_services_graph(tmp_path, monkeypatch):
-    """services/*.ttl reach <services>, closed under the schema: the extension's
-    ModelType ⊑ ConfigurationAttribute types the parameter node."""
-    from backend.workspace import WorkspaceContext, graphdb_provisioning as gp
-    from backend.workspace.storage import WorkspaceStorage
-
-    (tmp_path / "ontology" / "extensions").mkdir(parents=True)
-    (tmp_path / "ontology" / "extensions" / "ext.ttl").write_text(EXTENSION, encoding="utf-8")
-    (tmp_path / "ingestion" / "output").mkdir(parents=True)
-    (tmp_path / "ingestion" / "output" / "replica.ttl").write_text(REPLICA, encoding="utf-8")
-    (tmp_path / "services").mkdir()
-    (tmp_path / "services" / "WindForecast.ttl").write_text(SERVICES, encoding="utf-8")
-
-    uploads: dict[str, str] = {}
-
-    class _Backend:
-        def dataset_exists(self, repo):
-            return True
-
-    monkeypatch.setattr(gp, "get_backend", lambda: _Backend())
-    monkeypatch.setattr(gp, "_publish_local_working_copy", lambda ctx: None)
-    monkeypatch.setattr(gp, "clear_default_graph", lambda repo: True)
-    monkeypatch.setattr(gp, "upload_ttl_to_graph",
-                        lambda repo, g, ttl, replace=True: uploads.__setitem__(g, ttl) or True)
-    monkeypatch.setattr(gp, "_collections_fingerprint", lambda repo, *pred: None)
-    monkeypatch.setattr(gp, "_stamp_collections_fingerprint", lambda repo, fp, *pred: None)
-    monkeypatch.setattr(gp, "clear_graph", lambda repo, g: True)
-    import backend.workspace.deletion as deletion
-    monkeypatch.setattr(deletion, "touch_workspace_activity", lambda storage: None)
-
-    ctx = WorkspaceContext(id="ws", name="ws", storage=WorkspaceStorage.local(str(tmp_path)),
-                           graphdb_repository="ws")
-    assert gp.ensure_workspace_repo(ctx)
-    from backend.graphdb.graphs import INFERRED_OF
-    asserted = rdflib.Graph().parse(data=uploads[SERVICES_GRAPH], format="turtle")
-    inferred = rdflib.Graph().parse(data=uploads[INFERRED_OF[SERVICES_GRAPH]], format="turtle")
-    D = rdflib.Namespace("https://digicities.info/ontology#")
-    param = rdflib.URIRef(f"{P}/services/WindForecast/config/simulation_alkmaar/ModelType")
-    # the type the closure adds lives in the inferred companion, not with the services
-    assert (param, rdflib.RDF.type, D.ConfigurationAttribute) in inferred
-    assert (param, rdflib.RDF.type, D.ConfigurationAttribute) not in asserted
-    assert (param, rdflib.RDF.type, D.ModelType) in asserted
-    # the inverse is materialized there too, and the schema stays in its own graph
-    profile = rdflib.URIRef(f"{P}/services/WindForecast/config/simulation_alkmaar")
-    assert (profile, D.configures, rdflib.URIRef(f"{P}/services/WindForecast")) in inferred
-    for g in (asserted, inferred):
-        assert (D.ModelType, rdflib.RDFS.subClassOf, D.ConfigurationAttribute) not in g

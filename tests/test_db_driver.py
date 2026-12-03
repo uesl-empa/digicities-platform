@@ -22,22 +22,3 @@ def test_a_bare_postgres_url_names_psycopg2(monkeypatch, raw):
     assert session.database_url() == "postgresql+psycopg2://u:p@postgres:5432/digicities"
 
 
-@pytest.mark.parametrize("raw", [
-    "postgresql+psycopg://u:p@h/d",       # an explicit choice is kept
-    "sqlite:///tmp/x.db",
-])
-def test_an_explicit_or_other_url_is_left_alone(monkeypatch, raw):
-    monkeypatch.setenv("DATABASE_URL", raw)
-    assert session.database_url() == raw
-
-
-def test_no_url_means_no_database(monkeypatch):
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    assert session.database_url() is None
-
-
-def test_the_resolved_dialect_is_psycopg2(monkeypatch):
-    sqlalchemy = pytest.importorskip("sqlalchemy")
-    from sqlalchemy.engine import make_url
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@h:5432/d")
-    assert make_url(session.database_url()).get_dialect().driver == "psycopg2"

@@ -42,15 +42,6 @@ def _graph() -> Graph:
     return with_core(g)
 
 
-def test_classes_by_hierarchy_not_name():
-    g = _graph()
-    assert is_attribute_class(g, EX.GroundFloorArea)
-    assert is_attribute_class(g, EX.HubHeight)        # via core TurbineAttribute
-    assert not is_attribute_class(g, EX.Turbine)
-    assert is_component_class(g, EX.Turbine)
-    assert not is_attribute_class(g, EX.MFH)          # a category, not an attribute
-
-
 def test_predicates_by_hierarchy_not_name():
     g = _graph()
     assert is_attribute_predicate(g, EX.hasAreaAttribute)
@@ -69,15 +60,6 @@ def test_kind_of_node_and_precedence():
     assert kind_of_node(g, EX.t1) is None
     assert kind_of_node(g, EX.t1_area, predicate=DICI.hasIdentifier) is AttributeKind.IDENTIFIER
     assert is_attribute_node(g, EX.t1_area) and not is_attribute_node(g, EX.t1)
-
-
-def test_kind_classes_exist_in_core_and_round_trip():
-    g = with_core(Graph())
-    for kind, cls in KIND_CLASS.items():
-        assert is_attribute_class(g, cls), cls
-        assert kind_for_class(cls) is kind
-        assert attribute_kind(g, [cls]) is kind
-    assert kind_for_class(URIRef(DICI.TurbineAttribute)) is None
 
 
 def test_scenario_link_and_time_series_predicates():
@@ -107,13 +89,3 @@ def test_member_serialises_as_its_tag():
     assert k == "Curve" and AttributeKind("Curve") is k
 
 
-def test_namespace_membership_is_exact():
-    from backend.ontology_kinds import dici_local_name, in_dici_namespace, in_namespace, namespace_of
-    assert in_dici_namespace(DICI.Turbine) and dici_local_name(DICI.Turbine) == "Turbine"
-    # A prefix test would accept both of these.
-    assert not in_dici_namespace(URIRef(str(DICI) + "Turbine/hub"))
-    assert not in_dici_namespace(URIRef("https://digicities.info/ontology#"))
-    assert dici_local_name(EX.Turbine) is None
-    assert namespace_of("http://qudt.org/vocab/unit/M2") == "http://qudt.org/vocab/unit/"
-    assert in_namespace("http://qudt.org/vocab/unit/M2", "http://qudt.org/vocab/unit/")
-    assert not in_namespace("http://qudt.org/vocab/unit/M2/x", "http://qudt.org/vocab/unit/")

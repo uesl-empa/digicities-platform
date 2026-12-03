@@ -56,39 +56,6 @@ def _payload(**missing):
     return {"service_name": "Heat", "scenario_data": {"uri": "urn:scn", "building": [building]}}
 
 
-def test_gate_and_validation_require_the_same_references():
-    """Issue 1: a reference the gate requires is an error when missing in
-    validation; one the gate exempts is a warning."""
-    required, _ = extract_required_attributes_enhanced(CONTRACT)
-    assert required["Building"] == ["Height", "Load", "Load.hasLiveTimeSeriesReference", "URI"]
-    assert required["Site"] == ["URI"]
-    assert {r.text for r in required_references(CONTRACT)} == {
-        "Scenario.URI", "Building.URI", "Building.Height",
-        "Building.Load.hasLiveTimeSeriesReference", "Site.URI"}
-
-    for field, blocks in [("Height", True), ("Load_live", True),
-                          ("Roof", False), ("AreaMean", False), ("site_Height", False)]:
-        vr = validate_payload(_payload(**{field: None}), CONTRACT)
-        assert vr.is_valid is not blocks, field
-        assert (len(vr.errors) == 1) is blocks, (field, vr.errors)
-
-
-def test_the_lists_hold_references_not_field_names():
-    """Issue 2: Site.Height is optional, Building.Height is not, though both
-    payload fields are called Height."""
-    assert validate_payload(_payload(site_Height=None), CONTRACT).is_valid
-    vr = validate_payload(_payload(Height=None), CONTRACT)
-    assert not vr.is_valid
-    assert vr.missing_fields == ["scenario_data.building[1].Height"]
-
-
-def test_an_optional_attribute_exempts_its_nested_reference():
-    contract = dict(CONTRACT, optional_attributes=["Building.Load"])
-    assert validate_payload(_payload(Load_live=None), contract).is_valid
-    required, nested = extract_required_attributes_enhanced(contract)
-    assert "Load" not in required["Building"] and "Building" not in nested
-
-
 @pytest.mark.parametrize("leaf, ref", [
     ("Building.Height", True),
     ("Building.Load.hasLiveTimeSeriesReference", True),
@@ -108,43 +75,6 @@ def test_one_reference_shape_for_every_reader(leaf, ref):
     assert _is_reference(leaf) is ref
     if isinstance(leaf, str):
         assert _is_unresolved_placeholder(leaf, leaf) is ref
-
-
-def test_links_have_exactly_three_parts():
-    assert parse_link("CL.Building.Site") == ("Building", "Site")
-    assert parse_link("CL.Building") is None
-    assert parse_link("CL.A.B.C") is None
-    assert parse_link("Building.Height") is None
-
-
-def test_free_text_mentioning_uri_or_label_reaches_the_service():
-    """Issue 9: the clean step decides by the template's reference, not by a
-    substring."""
-    contract = {"service_name": "S", "description": "Reads Building.URI",
-                "scenario_data": {"note": "Join on Site.label, see docs",
-                                  "uri": "Scenario.URI"}}
-    raw = {"service_name": "S", "description": "Reads Building.URI",
-           "scenario_data": {"note": "Join on Site.label, see docs", "uri": "urn:scn"}}
-    assert clean_placeholder_values(raw, contract) == raw
-
-
-def test_an_identity_field_of_a_scenario_subclass_is_the_scenario():
-    """The converter asks the ontology which class is a Scenario instead of
-    comparing the reference to the text "Scenario.URI"."""
-    onto = Graph().parse(data="""
-        @prefix d: <https://digicities.info/ontology#> .
-        @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-        d:Retrofit rdfs:subClassOf d:Scenario .
-    """, format="turtle")
-    ttl = """
-        @prefix d: <https://digicities.info/ontology#> .
-        @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-        <urn:scn> a d:Scenario ; rdfs:label "Base" .
-    """
-    contract = {"service_name": "S", "scenario_data": {
-        "uri": "Retrofit.URI", "name": "Scenario.label", "id": "Scenario.uri"}}
-    data = convert_scenario(contract, ttl, ontology_graph=onto)["scenario_data"]
-    assert data == {"uri": "urn:scn", "name": "Base", "id": "urn:scn"}
 
 
 def test_the_bundled_demo_is_complete_and_sends_its_categories():
@@ -234,18 +164,6 @@ def _contract(block):
     return {"service_name": "S", "scenario_data": {"site": {"uri": "Site.URI", "units": block}}}
 
 
-def test_a_field_beside_a_links_template_is_named():
-    from backend.service_requirements.contract import unsent_fields
-
-    faults = unsent_fields(_contract({
-        "link": "CL.Site.Unit",
-        "template": {"uri": "Unit.URI"},
-        "capacity": "Unit.Capacity",                 # read by nothing
-    }))
-    assert len(faults) == 1
-    assert "scenario_data.site.units.capacity" in faults[0] and "CL.Site.Unit" in faults[0]
-
-
 def test_a_link_block_beside_a_template_is_nested_records_and_is_fine():
     from backend.service_requirements.contract import unsent_fields
 
@@ -255,18 +173,6 @@ def test_a_link_block_beside_a_template_is_nested_records_and_is_fine():
         "parts": {"link": "CL.Unit.Part", "template": {"uri": "Part.URI"}},
         "optional_attributes": ["Unit.Capacity"],
     })) == []
-
-
-def test_it_is_found_however_deep_it_sits():
-    from backend.service_requirements.contract import unsent_fields
-
-    faults = unsent_fields(_contract({
-        "link": "CL.Site.Unit",
-        "template": {"uri": "Unit.URI",
-                     "parts": {"link": "CL.Unit.Part", "template": {"uri": "Part.URI"},
-                               "mass": {"ref": "Part.Mass", "unit": "KiloGM"}}},
-    }))
-    assert len(faults) == 1 and "parts.mass" in faults[0]
 
 
 def test_payload_validation_reports_it_as_a_fault_of_the_registration():

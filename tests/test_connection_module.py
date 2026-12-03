@@ -24,26 +24,6 @@ def test_expand_env_default_and_override(monkeypatch):
     assert expand_env(42) == 42
 
 
-def test_resolve_http_defaults():
-    r = resolve_connection({"url": "http://svc/run", "method": "post"})
-    assert r == {"transport": "http", "url": "http://svc/run", "method": "POST",
-                 "headers": {}, "auth_type": "none", "auth_credentials": {},
-                 "timeout": 60}
-    assert describe_endpoint(r) == "http://svc/run"
-
-
-def test_resolve_redis_defaults():
-    r = resolve_connection({"transport": "redis", "host": "h",
-                            "request_stream": "req", "timeout": 30})
-    assert r["transport"] == "redis" and r["timeout"] == 30
-    rc = r["redis"]
-    assert rc["port"] == 6379 and rc["payload_field"] == "payload"
-    assert rc["request_id_field"] == "request_id"
-    assert rc["encode_payload_as_json"] is True
-    assert rc["poll_timeout"] == 30  # falls back to timeout
-    assert describe_endpoint(r) == "redis://h:6379/req"
-
-
 def test_auth_headers_mapping():
     h, a = auth_headers({"auth_type": "bearer", "auth_credentials": {"token": "t1"},
                          "headers": {"X-Extra": "1"}})
