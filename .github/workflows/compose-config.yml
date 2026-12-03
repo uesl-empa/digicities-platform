@@ -3,7 +3,7 @@ name: compose-config
 # Validates that every shipped docker compose overlay combination parses into a
 # valid project. Catches the class of bug where an overlay disables a service
 # that another service still `depends_on` — which made the GraphDB overlay
-# impossible to start (streamlit depends_on the profile-disabled fuseki). Pure
+# impossible to start (a service depended on the profile-disabled fuseki). Pure
 # `docker compose config` — no images pulled, seconds to run.
 
 on:

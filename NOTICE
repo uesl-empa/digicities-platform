@@ -30,8 +30,8 @@ linked below. See THIRD_PARTY_LICENSES.md for the full per-dependency list.
     of the ERA-Net programme; use is subject to ERA-Net's visual-identity
     guidelines. See https://www.era-learn.eu/ .
 
-    Required acknowledgement strapline (also shown in the Streamlit UI footer
-    and in the README's "Funding & acknowledgements" section):
+    Required acknowledgement strapline (see also the README's "Funding &
+    acknowledgements" section):
 
       Digicities was an international three-year project funded through the
       SFOE P+D program under the framework of the joint programming

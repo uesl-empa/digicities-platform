@@ -15,7 +15,7 @@
 # subclass of dici_onto:Attribute (so it slots into the right
 # part of the schema) AND, where appropriate, as a data-shape
 # class (PhysicalAttribute / SimpleCostAttribute) so the
-# Streamlit UI knows how to render the value.
+# platform knows the shape of the value.
 #
 # Pattern: rdfs:subClassOf for every concrete attribute class
 # uses the closest existing dici_onto:* parent. New components

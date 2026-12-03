@@ -10,12 +10,13 @@ Run from the repo root:
 What it does:
 
 1. Verifies Docker + Jupyter are installed.
-2. Brings up the `fuseki` + `streamlit` compose stack if it's not already running.
+2. Brings up the compose stack (`fuseki`, `api` and the other default services)
+   if it's not already running.
 3. Waits for Fuseki to report healthy on http://localhost:3030.
 4. Creates the `workspace_demo` dataset if needed, loads the core ontology into
    its default graph, and loads the Alpine Village sample data into the named
    graph <https://digicities.info/tutorial/alpine_village> plus the two fixed
-   graphs the Replica Builder reads.
+   instance graphs the platform reads.
 5. If the NextCloud overlay is active and reachable, seeds the workspace
    with ontology extensions, data products, and geospatial content from
    tutorial/sample_data/nextcloud/. Silent no-op otherwise.
@@ -67,12 +68,11 @@ REPO_NAME = "workspace_demo"
 # Bare graph IRIs (no angle brackets) — the Graph Store upload helper quotes
 # them into the ?graph= parameter itself.
 SAMPLE_GRAPH_IRI = "https://digicities.info/tutorial/alpine_village"
-# The Replica Builder UI expects its data in two fixed named graphs (see
-# apps/streamlit/components/replica_builder/replica_graph_loader.py). We mirror
-# Alpine Village into these so the builder's "Load Graphs" button finds
-# something. The canonical tutorial graph (SAMPLE_GRAPH_IRI) is what the
-# notebooks query — keep all three in sync so the UI and notebooks show the
-# same data.
+# The platform reads a workspace's components and links from two fixed named
+# graphs (see backend/graphdb/graphs.py). We mirror Alpine Village into these
+# so backend code that reads them finds something. The canonical tutorial
+# graph (SAMPLE_GRAPH_IRI) is what the notebooks query. Keep all three in sync
+# so the platform and the notebooks show the same data.
 BUILDER_CLASSES_IRI = "http://classes_and_attributes"
 BUILDER_SYSTEM_IRI = "http://system_description"
 SAMPLE_TTL = TUTORIAL_DIR / "sample_data" / "alpine_village.ttl"
@@ -86,7 +86,7 @@ MODULE_TTLS = sorted((CORE_TTL.parent / "modules").glob("*/dici_onto_*.ttl"))
 #   nextcloud/data_products/*            → {workspace}/private_data_products/
 NEXTCLOUD_SEED_DIR = TUTORIAL_DIR / "sample_data" / "nextcloud"
 # Host-side URL for WebDAV reachability. `docker-compose.nextcloud.yml`
-# exposes NextCloud on port 8080; the Streamlit container talks to
+# exposes NextCloud on port 8080; the api container talks to
 # http://nextcloud:80 internally but the launcher runs on the host.
 NEXTCLOUD_HOST_URL = "http://localhost:8080"
 
@@ -222,10 +222,10 @@ def load_sample_data() -> None:
 
     # 3) Alpine Village → three named graphs:
     #   - SAMPLE_GRAPH_IRI: what the notebooks query.
-    #   - BUILDER_CLASSES_IRI / BUILDER_SYSTEM_IRI: what the Streamlit Replica
-    #     Builder's "Load Graphs" button reads (those graph IRIs are hard-coded
-    #     in replica_graph_loader.py).
-    # Cheap at ~130 triples and means the UI and notebooks show the same data.
+    #   - BUILDER_CLASSES_IRI / BUILDER_SYSTEM_IRI: the fixed component and
+    #     link graphs the platform reads (the IRIs are defined in
+    #     backend/graphdb/graphs.py).
+    # Cheap at ~130 triples and means the platform and notebooks show the same data.
     ttl = SAMPLE_TTL.read_text(encoding="utf-8")
     targets = [
         (SAMPLE_GRAPH_IRI, "tutorial graph (notebooks)"),
@@ -252,7 +252,7 @@ def _nextcloud_creds() -> tuple[str, str] | None:
     if user and pwd:
         return user, pwd
     # Fall back to reading .env directly — docker-compose.nextcloud.yml injects
-    # these into the Streamlit container, but the host-side launcher doesn't
+    # these into the api container, but the host-side launcher doesn't
     # get them unless the user exports them too.
     env_file = REPO_ROOT / ".env"
     if env_file.exists():

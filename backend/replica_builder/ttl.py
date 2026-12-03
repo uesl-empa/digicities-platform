@@ -9,7 +9,7 @@ ComponentInstance`, or anything with the same attributes) and ``links`` (the
 plain link dicts). Attribute-level TTL comes from the long-standing single
 source of truth ``backend.replica_builder.utils.ttl_attribute_helpers``.
 
-Output is byte-for-byte what the former Streamlit generator produced.
+Output is byte-for-byte what the generator produced before it moved here.
 """
 from __future__ import annotations
 

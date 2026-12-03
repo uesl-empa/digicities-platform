@@ -5,8 +5,8 @@
 
 Its input is an explicit :class:`~backend.scenario_builder.draft.ScenarioDraft`
 (for :func:`generate_full_ttl`) or plain arguments (for the helpers). It was
-moved verbatim out of the former Streamlit Scenario Builder, which is why some
-old behaviour is kept on purpose.
+moved here verbatim from older UI code, which is why some old behaviour is
+kept on purpose.
 
 Pinned behavior (see ``tests/test_scenario_emitter_backend.py`` and the
 golden ``tests/goldens/scenario_emitter_full.ttl``) is preserved on purpose,

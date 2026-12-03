@@ -8,8 +8,8 @@ Run from the repo root:
     python tutorial/sample_data/_build_replica_template.py
 
 Writes ``tutorial/sample_data/alpine_village_replica_template.xlsx`` —
-the file consumed by the Streamlit "Replica Builder → Excel Import" tab and
-walked through in ``tutorial/09_excel_import.ipynb``.
+the workbook that ``process_excel_to_ttl`` converts and that
+``tutorial/09_excel_import.ipynb`` walks through.
 
 The .xlsx is committed alongside this script. Re-run only when the
 template content changes; reviewers can read the script to see the diff

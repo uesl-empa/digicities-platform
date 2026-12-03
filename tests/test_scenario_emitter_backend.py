@@ -6,7 +6,7 @@
 Fixture data is fed through ``backend.scenario_builder`` with no UI session
 state anywhere, and checked against a golden
 (``tests/goldens/scenario_emitter_full.ttl``). The golden was first pinned
-through the former Streamlit Scenario Builder, so passing here means the
+through the older UI code the emitter was moved out of, so passing here means the
 headless path (ScenarioDraft -> emitter) still emits the same scenario graph.
 """
 from __future__ import annotations

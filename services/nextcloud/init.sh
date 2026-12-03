@@ -1,6 +1,6 @@
 #!/bin/sh
 # NextCloud initialisation — runs once after the server reports healthy.
-# Creates the workspace folder skeleton the Streamlit modules expect, via
+# Creates the workspace folder skeleton the platform expects, via
 # WebDAV MKCOL. Safe to re-run (existing folders return 405 which we ignore).
 
 set -e
@@ -69,7 +69,7 @@ mkcol "${WORKSPACE_ID}/ontology/mappings/output"
 # workspace layout — keep in lockstep with _WORKSPACE_DIRS in the
 # onboarding agent's builder (docs/WORKSPACE_LAYOUT.md) and
 # WorkspaceStorage.ensure_canonical_layout. private_data_products must match
-# apps/streamlit/components/data_products/data_loader.py.
+# backend/data_products/processor.py.
 mkcol "${WORKSPACE_ID}/ingestion"
 mkcol "${WORKSPACE_ID}/ingestion/input"
 mkcol "${WORKSPACE_ID}/ingestion/output"
