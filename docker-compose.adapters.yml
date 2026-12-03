@@ -1,0 +1,10 @@
+# Local-only overlay: mounts the digicities-adapters repository (tool adapters,
+# an experimental plug-in) into the api container for the Tool Import page.
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml \
+#     -f docker-compose.deploy.yml -f docker-compose.adapters.yml up -d --no-deps api
+services:
+  api:
+    volumes:
+      - ${ADAPTERS_HOST_PATH:-../../digicities-adapters}:/app/data/adapters
+    environment:
+      ADAPTERS_DIR: /app/data/adapters
