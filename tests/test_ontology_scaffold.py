@@ -79,6 +79,100 @@ def test_core_satisfies_the_pattern():
 
 # -- operations -----------------------------------------------------------------
 
+def test_add_component_under_a_core_leaf_hangs_under_the_leaf_scaffold(funcs):
+    _ok(funcs.add_component(EXT, "Smart Gas Meter", str(DICI.GasMeter)))
+    v = _view(funcs)
+    assert own_category(v, DICI.GasMeter) == DICI.GasMeterAttribute
+    assert (DICI.GasMeterAttribute, RDFS.subClassOf, DICI.MeterAttribute) in v
+    assert (DICI.hasGasMeterAttribute, RDFS.subPropertyOf, DICI.hasMeterAttribute) in v
+    assert own_category(v, DICI.SmartGasMeter) == DICI.SmartGasMeterAttribute
+    assert (DICI.SmartGasMeterAttribute, RDFS.subClassOf, DICI.GasMeterAttribute) in v
+    assert set(v.objects(DICI.hasSmartGasMeterAttribute, RDFS.range)) == {
+        DICI.SmartGasMeterAttribute}
+    _clean(funcs, "GasMeter", "SmartGasMeter")
+
+
+def test_a_child_of_a_class_without_a_predicate_gets_a_declared_super_property(funcs):
+    """The traffic bug: `hasVehicleCountObservationAttribute ⊑ hasObservationAttribute`
+    pointed at a property nobody declared, so its edges fell outside hasAttribute."""
+    _ok(funcs.add_component(EXT, "Vehicle Count Observation", str(DICI.Observation)))
+    v = _view(funcs)
+    general = own_general_predicate(v, DICI.VehicleCountObservation)
+    parent_general = general_predicate_of(v, DICI.Observation)
+    assert (general, RDFS.subPropertyOf, parent_general) in v
+    assert (parent_general, RDF.type, OWL.ObjectProperty) in v
+    # The core's existing ObservationAttribute is adopted, not duplicated.
+    assert own_category(v, DICI.Observation) == DICI.ObservationAttribute
+    _clean(funcs, "Observation", "VehicleCountObservation")
+
+
+def test_link_writes_one_specific_predicate_and_no_attribute_range(funcs):
+    _ok(funcs.add_attribute(EXT, "Physical", "Panel Area", qudt_unit="M2"))
+    _ok(funcs.add_component(EXT, "Solar Panel", str(DICI.Turbine)))
+    _ok(funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea)))
+    _ok(funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea)))   # idempotent
+    v = _view(funcs)
+    assert set(v.objects(DICI.hasSolarPanelAttribute, RDFS.range)) == {DICI.SolarPanelAttribute}
+    assert specific_predicates_of(v, DICI.SolarPanel) == [DICI.hasSolarPanelPanelAreaAttribute]
+    assert (DICI.hasSolarPanelPanelArea, None, None) not in v
+    assert attributes_of(v, DICI.SolarPanel) == [DICI.PanelArea]
+    assert (DICI.PanelArea, RDFS.subClassOf, DICI.SolarPanelAttribute) in v
+    assert funcs.get_component_attributes(EXT, str(DICI.SolarPanel)) == [
+        {"class": str(DICI.PanelArea), "label": "Panel Area"}]
+    _clean(funcs, "SolarPanel")
+
+
+def test_an_attribute_of_an_ancestor_is_linked_through_the_ancestors_predicate(funcs):
+    _ok(funcs.add_attribute(EXT, "Physical", "Hub Height", qudt_unit="M"))
+    _ok(funcs.link_attribute(EXT, str(DICI.Turbine), str(DICI.HubHeight)))
+    _ok(funcs.add_component(EXT, "Wind Turbine", str(DICI.Turbine)))
+    v = _view(funcs)
+    assert link_predicate(v, DICI.WindTurbine, DICI.HubHeight) == DICI.hasTurbineHubHeightAttribute
+    assert link_predicate(v, DICI.WindTurbine, DICI.Efficiency) is None
+
+
+def test_move_carries_the_category_and_general_predicate(funcs):
+    _ok(funcs.add_attribute(EXT, "Physical", "Panel Area", qudt_unit="M2"))
+    _ok(funcs.add_component(EXT, "Solar Panel", str(DICI.Turbine)))
+    _ok(funcs.add_component(EXT, "Bifacial Panel", str(DICI.SolarPanel)))
+    _ok(funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea)))
+    _ok(funcs.change_component_parent(EXT, str(DICI.SolarPanel), str(DICI.Storage)))
+    v = _view(funcs)
+    assert set(v.objects(DICI.SolarPanelAttribute, RDFS.subClassOf)) == {DICI.StorageAttribute}
+    assert set(v.objects(DICI.hasSolarPanelAttribute, RDFS.subPropertyOf)) == {
+        DICI.hasStorageAttribute}
+    # The attribute and the subclass's scaffold follow untouched.
+    assert (DICI.PanelArea, RDFS.subClassOf, DICI.SolarPanelAttribute) in v
+    assert (DICI.BifacialPanelAttribute, RDFS.subClassOf, DICI.SolarPanelAttribute) in v
+    _clean(funcs, "SolarPanel", "BifacialPanel")
+
+
+def test_move_back_up_rehangs_the_category_directly(funcs):
+    """Moved from a class to that class's ancestor, the category must hang
+    directly under the ancestor's category, not stay under the old parent's."""
+    _ok(funcs.add_component(EXT, "Rotor", str(DICI.Turbine)))
+    _ok(funcs.add_component(EXT, "Blade", str(DICI.Rotor)))
+    _ok(funcs.change_component_parent(EXT, str(DICI.Blade), str(DICI.Turbine)))
+    v = _view(funcs)
+    assert set(v.objects(DICI.BladeAttribute, RDFS.subClassOf)) == {DICI.TurbineAttribute}
+    _clean(funcs, "Rotor", "Blade")
+
+
+def test_rename_follows_the_scaffold_by_its_triples(funcs):
+    _ok(funcs.add_attribute(EXT, "Physical", "Panel Area", qudt_unit="M2"))
+    _ok(funcs.add_component(EXT, "Solar Panel", str(DICI.Turbine)))
+    _ok(funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea)))
+    _ok(funcs.rename_component(EXT, str(DICI.SolarPanel), "PV Panel"))
+    v = _view(funcs)
+    assert own_category(v, DICI.PVPanel) == DICI.PVPanelAttribute
+    assert own_general_predicate(v, DICI.PVPanel) == DICI.hasPVPanelAttribute
+    assert specific_predicates_of(v, DICI.PVPanel) == [DICI.hasPVPanelPanelAreaAttribute]
+    assert (DICI.PVPanelAttribute, RDFS.label, Literal("PVPanel Attribute")) in v
+    for gone in (DICI.SolarPanel, DICI.SolarPanelAttribute, DICI.hasSolarPanelAttribute,
+                 DICI.hasSolarPanelPanelAreaAttribute):
+        assert (gone, None, None) not in v and (None, None, gone) not in v
+    _clean(funcs, "PVPanel")
+
 
 def test_unlink_removes_exactly_what_link_wrote(funcs):
     _ok(funcs.add_attribute(EXT, "Physical", "Panel Area", qudt_unit="M2"))
@@ -108,6 +202,27 @@ def test_round_trip_returns_the_extension_to_where_it_started(funcs):
     _clean(funcs, "PVPanel")
     _ok(funcs.remove_component(EXT, str(DICI.PVPanel)))
     assert set(funcs.load_extension(EXT)) == start
+
+
+def test_remove_attribute_takes_its_link_predicates(funcs):
+    _ok(funcs.add_attribute(EXT, "Physical", "Panel Area", qudt_unit="M2"))
+    _ok(funcs.add_component(EXT, "Solar Panel", str(DICI.Turbine)))
+    _ok(funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea)))
+    _ok(funcs.remove_attribute(EXT, str(DICI.PanelArea)))
+    v = _view(funcs)
+    assert (DICI.hasSolarPanelPanelAreaAttribute, None, None) not in v
+    assert (DICI.hasSolarPanelAttribute, RDF.type, OWL.ObjectProperty) in v
+    _clean(funcs, "SolarPanel")
+
+
+def test_category_members_are_read_without_building_names(funcs):
+    _ok(funcs.add_attribute(EXT, "Physical", "Panel Area", qudt_unit="M2"))
+    _ok(funcs.add_component(EXT, "Solar Panel", str(DICI.Turbine)))
+    _ok(funcs.add_component(EXT, "Bifacial Panel", str(DICI.SolarPanel)))
+    _ok(funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea)))
+    members = category_members_by_component(funcs.merge_ontologies(EXT))
+    assert members[DICI.SolarPanel] == [DICI.PanelArea]          # no sub-category
+    assert members[DICI.BifacialPanel] == []
 
 
 def test_an_older_extension_is_repaired_when_its_component_is_touched(funcs):
@@ -143,6 +258,61 @@ def test_an_older_extension_is_repaired_when_its_component_is_touched(funcs):
 
 def _instructions(ops, extension=EXT):
     return {"version": 1, "workspace": "ws", "extension": extension, "instructions": ops}
+
+
+def test_annotate_is_idempotent_keeps_the_language_and_takes_property_iris(funcs, tmp_path):
+    storage = WorkspaceStorage.local(str(tmp_path))
+    ops = [
+        {"op": "add_component", "name": "SolarPanel", "parent": "Turbine",
+         "annotations": {"comment": "First comment."}},
+        {"op": "annotate", "name": "hasSolarPanelAttribute",
+         "annotations": {"label": "has solar panel attribute", "label_lang": "en",
+                         "comment": "Links a solar panel to its attributes."}},
+    ]
+    for _ in range(2):
+        report = apply_extension_instructions(_instructions(ops), storage=storage,
+                                              workspace_id="ws")
+        assert report["ok"], report["results"]
+    ops[0]["op"] = "annotate"
+    ops[0]["annotations"] = {"comment": "Second comment.", "label": "Solar panel"}
+    report = apply_extension_instructions(_instructions(ops[:1]), storage=storage,
+                                          workspace_id="ws")
+    assert report["ok"], report["results"]
+    g = funcs.load_extension(EXT)
+    assert list(g.objects(DICI.SolarPanel, RDFS.comment)) == [Literal("Second comment.",
+                                                                      lang="en")]
+    assert list(g.objects(DICI.SolarPanel, RDFS.label)) == [Literal("Solar panel")]
+    assert list(g.objects(DICI.hasSolarPanelAttribute, RDFS.label)) == [
+        Literal("has solar panel attribute", lang="en")]
+    assert len(list(g.objects(DICI.hasSolarPanelAttribute, RDFS.comment))) == 1
+    # A replaced label keeps the language of the one it replaces.
+    report = apply_extension_instructions(_instructions([
+        {"op": "annotate", "name": "hasSolarPanelAttribute",
+         "annotations": {"label": "has PV panel attribute"}}]), storage=storage,
+        workspace_id="ws")
+    assert report["ok"], report["results"]
+    assert list(funcs.load_extension(EXT).objects(DICI.hasSolarPanelAttribute, RDFS.label)) == [
+        Literal("has PV panel attribute", lang="en")]
+
+
+def test_instructions_can_target_the_core(tmp_path, monkeypatch):
+    onto = tmp_path / "onto"
+    shutil.copytree(OntologyFunctions._resolve_global_ontology_dir(), onto)
+    monkeypatch.setenv("ONTOLOGY_DIR", str(onto))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    storage = WorkspaceStorage.local(str(ws))
+    report = apply_extension_instructions(_instructions([
+        {"op": "add_component", "name": "SmartWaterMeter", "parent": "Meter"},
+        {"op": "annotate", "name": "Junction", "annotations": {"label": "Junction (node)"}},
+    ], extension=OntologyFunctions.CORE_TARGET), storage=storage, workspace_id="ws")
+    assert report["ok"], report["results"]
+    core = Graph().parse(onto / "dici_onto_core.ttl", format="turtle")
+    assert (DICI.SmartWaterMeter, RDFS.subClassOf, DICI.Meter) in core
+    assert own_category(core, DICI.SmartWaterMeter) == DICI.SmartWaterMeterAttribute
+    # The core's labels carry no language tag; the replacement keeps none.
+    assert list(core.objects(DICI.Junction, RDFS.label)) == [Literal("Junction (node)")]
+    assert check_pattern(core, [DICI.Meter, DICI.SmartWaterMeter]) == []
 
 
 def test_core_build_ops_alias_definitions_and_units(tmp_path, monkeypatch):

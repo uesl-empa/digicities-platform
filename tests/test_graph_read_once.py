@@ -28,6 +28,17 @@ class _Client:
         self.updates.append(statement)
 
 
+def test_a_repeated_query_goes_to_the_graph_once():
+    client = _Client()
+    reader = ReadOnce(client)
+
+    answers = [reader.sparql_api_query("SELECT 1") for _ in range(5)]
+
+    assert client.queries == ["SELECT 1"]
+    assert all(a.equals(answers[0]) for a in answers)
+    assert (reader.asked, reader.sent) == (5, 1)
+
+
 def test_a_different_query_or_different_options_is_a_different_question():
     client = _Client()
     reader = ReadOnce(client)
@@ -38,6 +49,15 @@ def test_a_different_query_or_different_options_is_a_different_question():
     reader.execute_query("SELECT 1")
 
     assert len(client.queries) == 4
+
+
+def test_editing_an_answer_does_not_change_the_next_one():
+    reader = ReadOnce(_Client())
+
+    first = reader.sparql_api_query("SELECT 1")
+    first["n"] = 99
+
+    assert list(reader.sparql_api_query("SELECT 1")["n"]) == [1]
 
 
 def test_everything_that_is_not_a_read_is_the_clients_own():
@@ -51,3 +71,8 @@ def test_everything_that_is_not_a_read_is_the_clients_own():
     assert reader.repository == "a-repository"
 
 
+def test_a_new_piece_of_work_asks_again():
+    client = _Client()
+    ReadOnce(client).sparql_api_query("SELECT 1")
+    ReadOnce(client).sparql_api_query("SELECT 1")
+    assert len(client.queries) == 2

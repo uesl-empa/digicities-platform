@@ -43,6 +43,35 @@ def _ext_graph(funcs) -> "rdflib.Graph":
     return funcs.load_extension(EXT)
 
 
+# ── scaffolding ──────────────────────────────────────────────────────────────
+def test_new_extension_is_listed_and_loadable(funcs):
+    files = funcs.list_extension_files()
+    assert EXT in files
+    assert "CORE_ONTOLOGY_MODIFICATION" in files
+    # temp working graph exists after load (merged with the core ontology)
+    g = funcs._load_temp_graph(EXT)
+    assert g is not None and len(g) > 0
+
+
+# ── add_attribute variants ───────────────────────────────────────────────────
+def test_add_physical_attribute_writes_class_and_unit(funcs):
+    ok, msg = funcs.add_attribute(EXT, "Physical", "Roof Area", qudt_unit="M2")
+    assert ok, msg
+    g = _ext_graph(funcs)
+    attr = DICI.RoofArea  # label whitespace collapses into the local name
+    assert (attr, RDF.type, OWL.Class) in g
+    assert (attr, RDFS.subClassOf, DICI.PhysicalAttribute) in g
+    assert (attr, DICI.hasDefaultUnit, UNIT.M2) in g
+    labels = [str(o) for o in g.objects(attr, RDFS.label)]
+    assert labels == ["Roof Area"]
+
+
+def test_add_physical_attribute_requires_unit(funcs):
+    ok, msg = funcs.add_attribute(EXT, "Physical", "RoofArea")
+    assert not ok
+    assert "QUDT unit is required" in msg
+
+
 def test_the_core_may_leave_a_physical_attributes_unit_to_its_modules(tmp_path, monkeypatch):
     """A workspace's attribute serves one domain and states its unit (above). The
     core names no domain: a general physical attribute of it may have none, and
@@ -62,10 +91,28 @@ def test_the_core_may_leave_a_physical_attributes_unit_to_its_modules(tmp_path, 
     assert not ok and "QUDT unit is required" in msg
 
 
+def test_add_event_attribute_writes_temporal_precision(funcs):
+    ok, msg = funcs.add_attribute(EXT, "Event", "InstallDate",
+                                  temporal_precision="YearMonth")
+    assert ok, msg
+    g = _ext_graph(funcs)
+    assert (DICI.InstallDate, RDFS.subClassOf, DICI.EventAttribute) in g
+    assert (DICI.InstallDate, DICI.hasDefaultTemporalPrecision,
+            DICI.YearMonth) in g
+
+
 def test_add_event_attribute_requires_precision(funcs):
     ok, msg = funcs.add_attribute(EXT, "Event", "InstallDate")
     assert not ok
     assert "Temporal precision is required" in msg
+
+
+def test_add_categorical_attribute(funcs):
+    ok, msg = funcs.add_attribute(EXT, "Categorical", "HeatingSupply")
+    assert ok, msg
+    g = _ext_graph(funcs)
+    assert (DICI.HeatingSupply, RDFS.subClassOf,
+            DICI.CategoricalAttribute) in g
 
 
 def test_add_custom_ratio_attribute_writes_ratio_units(funcs):
@@ -77,6 +124,21 @@ def test_add_custom_ratio_attribute_writes_ratio_units(funcs):
     assert len(ratio_nodes) == 1
     assert (ratio_nodes[0], DICI.numeratorUnit, UNIT.KiloW) in g
     assert (ratio_nodes[0], DICI.denominatorUnit, UNIT.K) in g
+
+
+def test_add_attribute_under_parent_property(funcs):
+    """With a parent given, the new class hangs under it instead of a base type."""
+    ok, msg = funcs.add_attribute(EXT, "Physical", "GrossFloorArea",
+                                  qudt_unit="M2")
+    assert ok, msg
+    ok, msg = funcs.add_attribute(
+        EXT, "Physical", "HeatedFloorArea", qudt_unit="M2",
+        parent_property=str(DICI.GrossFloorArea))
+    assert ok, msg
+    g = _ext_graph(funcs)
+    assert (DICI.HeatedFloorArea, RDFS.subClassOf, DICI.GrossFloorArea) in g
+    assert (DICI.HeatedFloorArea, RDFS.subClassOf,
+            DICI.PhysicalAttribute) not in g
 
 
 # ── default unit management ──────────────────────────────────────────────────
@@ -94,6 +156,40 @@ def test_set_default_unit_rejects_unknown_code(funcs):
     ok, msg = funcs.set_default_unit(EXT, "PanelArea", "NotAUnit")
     assert not ok
     assert "not a recognised QUDT unit code" in msg
+
+
+# ── linking attributes to components ─────────────────────────────────────────
+def test_link_attribute_builds_property_stack(funcs):
+    """Linking keeps the general has<Comp>Attribute property's range as the
+    component's category, adds ONE specific has<Comp><Attr>Attribute
+    subproperty with domain+range, and files the attribute under the
+    component's category."""
+    funcs.add_component(EXT, "SolarPanel", str(DICI.Component))
+    funcs.add_attribute(EXT, "Physical", "PanelArea", qudt_unit="M2")
+    ok, msg = funcs.link_attribute(EXT, str(DICI.SolarPanel),
+                                   str(DICI.PanelArea))
+    assert ok, msg
+
+    g = _ext_graph(funcs)
+    general = DICI.hasSolarPanelAttribute
+    specific = DICI.hasSolarPanelPanelAreaAttribute
+    assert set(g.objects(general, RDFS.range)) == {DICI.SolarPanelAttribute}
+    assert (general, RDFS.domain, DICI.SolarPanel) in g
+    assert (DICI.hasSolarPanelPanelArea, None, None) not in g
+    assert (specific, RDF.type, OWL.ObjectProperty) in g
+    assert (specific, RDFS.subPropertyOf, general) in g
+    assert (specific, RDFS.range, DICI.PanelArea) in g
+    assert (specific, RDFS.domain, DICI.SolarPanel) in g
+    assert (DICI.PanelArea, RDFS.subClassOf, DICI.SolarPanelAttribute) in g
+
+
+def test_link_attribute_is_idempotent(funcs):
+    funcs.add_component(EXT, "SolarPanel", str(DICI.Component))
+    funcs.add_attribute(EXT, "Physical", "PanelArea", qudt_unit="M2")
+    funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea))
+    once = set(_ext_graph(funcs))
+    funcs.link_attribute(EXT, str(DICI.SolarPanel), str(DICI.PanelArea))
+    assert set(_ext_graph(funcs)) == once
 
 
 def test_get_component_attributes_reads_linked_range(funcs):

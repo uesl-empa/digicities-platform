@@ -44,6 +44,44 @@ def _w(path, text="x"):
     path.write_text(text, encoding="utf-8")
 
 
+def test_local_fs_workspaces_are_hard_noops(tmp_path, monkeypatch):
+    monkeypatch.setenv("USECASES_DIR", str(tmp_path))
+    ctx = SimpleNamespace(id="w", storage=WorkspaceStorage.local(str(tmp_path / "w")))
+    assert not mirror.enabled(ctx)
+    assert mirror.pull(ctx)["skipped"] is True
+    assert mirror.push(ctx)["skipped"] is True
+
+
+def test_push_uploads_new_and_changed_then_noops(env):
+    _w(env.local / "ingestion" / "output" / "ws1.ttl", "replica v1")
+    _w(env.local / "scenarios" / "baseline.ttl", "scenario")
+    r = mirror.push(env.ctx)
+    assert sorted(r["pushed"]) == ["ingestion/output/ws1.ttl", "scenarios/baseline.ttl"]
+    assert (env.remote / "ingestion" / "output" / "ws1.ttl").read_text() == "replica v1"
+
+    assert mirror.push(env.ctx)["pushed"] == []          # unchanged → no-op
+
+    time.sleep(0.01)
+    _w(env.local / "ingestion" / "output" / "ws1.ttl", "replica v2 — longer")
+    r = mirror.push(env.ctx)
+    assert r["pushed"] == ["ingestion/output/ws1.ttl"]
+    assert (env.remote / "ingestion" / "output" / "ws1.ttl").read_text(encoding="utf-8") \
+        == "replica v2 — longer"
+
+
+def test_push_propagates_deletions_but_never_touches_unseen_remote_files(env):
+    _w(env.local / "scenarios" / "old.ttl")
+    mirror.push(env.ctx)
+    _w(env.remote / "docs" / "written-in-nextcloud.md", "user's own file")
+
+    (env.local / "scenarios" / "old.ttl").unlink()       # e.g. reset workspace
+    r = mirror.push(env.ctx)
+    assert r["deleted"] == ["scenarios/old.ttl"]
+    assert not (env.remote / "scenarios" / "old.ttl").exists()
+    # a file created directly in NextCloud that this mirror never saw survives
+    assert (env.remote / "docs" / "written-in-nextcloud.md").exists()
+
+
 def test_pull_downloads_new_files_and_throttles(env):
     _w(env.remote / "ingestion" / "input" / "ws1.xlsx", "workbook")
     r = mirror.pull(env.ctx)
@@ -96,6 +134,19 @@ def test_pull_never_deletes_locally_modified_files(env):
     assert (env.remote / "services" / "Svc.ttl").exists()
 
 
+def test_secrets_and_manifest_are_never_mirrored(env):
+    _w(env.local / ".agent-keys.json", '{"anthropic": "sk-ant-…"}')
+    _w(env.local / "scenarios" / "s.ttl")
+    r = mirror.push(env.ctx)
+    assert r["pushed"] == ["scenarios/s.ttl"]
+    assert not (env.remote / ".agent-keys.json").exists()
+    assert not (env.remote / mirror.MANIFEST_NAME).exists()
+
+    _w(env.remote / ".agent-keys.json", "planted remotely")
+    r = mirror.pull(env.ctx, force=True)
+    assert r["pulled"] == []                              # excluded on pull too
+
+
 def test_mirror_failures_are_soft(env, monkeypatch):
     _w(env.local / "scenarios" / "s.ttl")
 
@@ -105,6 +156,56 @@ def test_mirror_failures_are_soft(env, monkeypatch):
     assert "error" in mirror.pull(env.ctx, force=True)    # returned, not raised
     monkeypatch.setattr(env.ctx.storage, "write_bytes", _boom)
     assert "error" in mirror.push(env.ctx)
+
+
+def test_middleware_pushes_off_the_event_loop(monkeypatch):
+    """The write seam must not run mirror.push on the loop thread.
+
+    push() walks the tree and PUTs each changed file over WebDAV — blocking
+    disk + network. Starlette gives async middleware no threadpool of its own,
+    and the api runs a single uvicorn worker, so a direct call stalls EVERY
+    other request (and SSE stream) for the duration. Asserted by thread
+    identity: by_id runs inline on the loop, push must not.
+
+    The real middleware function is mounted on a throwaway app with a trivial
+    route, so what's tested is the seam itself rather than whatever work some
+    production route happens to do.
+    """
+    pytest.importorskip("fastapi")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+    import apps.api.main as main_mod
+    import apps.api.registry_cache as cache_mod
+    from backend.workspace import mirror as mirror_mod
+
+    seen: dict[str, int] = {}
+    ctx = SimpleNamespace(id="ws1", storage=None)
+
+    def _by_id(ws_id):                       # called inline by the middleware → loop thread
+        seen["loop"] = threading.get_ident()
+        return ctx
+
+    def _push(c):
+        seen["push"] = threading.get_ident()
+        return {"pushed": [], "deleted": []}
+
+    monkeypatch.setattr(cache_mod, "by_id", _by_id)
+    monkeypatch.setattr(mirror_mod, "push", _push)
+
+    app = FastAPI()
+    app.add_middleware(BaseHTTPMiddleware, dispatch=main_mod._mirror_push_after_write)
+
+    @app.post("/api/workspaces/{ws}/thing")
+    def _thing(ws: str):
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        assert client.post("/api/workspaces/ws1/thing").status_code == 200
+
+    assert "push" in seen, "middleware never pushed after a mutating request"
+    assert seen["push"] != seen["loop"], "push ran on the event-loop thread"
 
 
 # ── provisioning publishes the local working copy before it loads ────────────

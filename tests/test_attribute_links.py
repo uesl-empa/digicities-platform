@@ -47,6 +47,22 @@ def _declare(schema, data):
     return write, declare_used_links(ReadOnlyGraphAggregate([write, schema]), write, data)
 
 
+def test_a_used_link_is_declared_by_the_rules_of_the_scaffold():
+    schema = _schema()
+    write, (declared, skipped) = _declare(schema, _data("""
+        p:s a dici_onto:Shed ; dici_onto:hasShedDoorCountAttribute p:s_d .
+        p:s_d a dici_onto:DoorCount, dici_onto:SimpleValueAttribute ."""))
+    assert declared == [DICI.hasShedDoorCountAttribute] and not skipped
+    view = schema + write
+    pred = DICI.hasShedDoorCountAttribute
+    assert (pred, RDF.type, OWL.ObjectProperty) in view
+    assert (pred, RDFS.domain, DICI.Shed) in view and (pred, RDFS.range, DICI.DoorCount) in view
+    assert is_attribute_predicate(view, pred)
+    assert link_predicate(view, DICI.Shed, DICI.DoorCount) == pred
+    assert DICI.DoorCount in attributes_of(view, DICI.Shed)
+    assert check_pattern(view, [DICI.Shed]) == []
+
+
 def test_the_name_says_nothing_only_the_types_do():
     """A predicate that does not follow the naming pattern is declared under its
     own name, and a component-to-component link is left out."""
@@ -59,6 +75,28 @@ def test_the_name_says_nothing_only_the_types_do():
     assert (DICI.nextTo, None, None) not in write
 
 
+def test_a_declared_link_is_left_alone():
+    extra = """
+    dici_onto:hasShedAttribute a owl:ObjectProperty ; rdfs:domain dici_onto:Shed ;
+        rdfs:subPropertyOf dici_onto:hasComponentAttribute .
+    dici_onto:hasShedDoorCountAttribute a owl:ObjectProperty ;
+        rdfs:domain dici_onto:Shed ; rdfs:range dici_onto:DoorCount ;
+        rdfs:subPropertyOf dici_onto:hasShedAttribute ."""
+    data = _data("""
+        p:s a dici_onto:Shed ; dici_onto:hasShedDoorCountAttribute p:s_d .
+        p:s_d a dici_onto:DoorCount, dici_onto:SimpleValueAttribute .""")
+    assert undeclared_links(_schema(extra), data) == {}
+
+
+def test_a_value_class_is_not_the_attribute():
+    schema = _schema()
+    write, (declared, _) = _declare(schema, _data("""
+        p:s a dici_onto:Shed ; dici_onto:hasShedRoofTypeAttribute p:s_r .
+        p:s_r a dici_onto:RoofType, dici_onto:Flat, dici_onto:CategoricalAttribute ."""))
+    assert declared == [DICI.hasShedRoofTypeAttribute]
+    assert (DICI.hasShedRoofTypeAttribute, RDFS.range, DICI.RoofType) in write
+
+
 def test_a_link_used_by_two_classes_belongs_to_their_nearest_common_class():
     schema = _schema()
     write, (declared, _) = _declare(schema, _data("""
@@ -68,6 +106,13 @@ def test_a_link_used_by_two_classes_belongs_to_their_nearest_common_class():
         p:c_d a dici_onto:DoorCount, dici_onto:SimpleValueAttribute ."""))
     assert declared == [DICI.doors]
     assert (DICI.doors, RDFS.domain, DICI.Shed) in write
+
+
+def test_an_attribute_with_only_a_kind_class_is_not_guessed_at():
+    data = _data("""
+        p:s a dici_onto:Shed ; dici_onto:hasThing p:s_d .
+        p:s_d a dici_onto:SimpleValueAttribute .""")
+    assert undeclared_links(_schema(), data) == {}
 
 
 def test_a_second_name_for_a_declared_link_becomes_its_sub_property():
@@ -126,6 +171,15 @@ def test_the_file_gets_the_declaration_and_a_second_run_changes_nothing(workspac
     first = (workspace / "ontology" / "extensions" / "own.ttl").read_bytes()
     assert declare_in_folder(str(workspace)) == []
     assert (workspace / "ontology" / "extensions" / "own.ttl").read_bytes() == first
+
+
+def test_what_is_already_written_stays_as_it_is(workspace):
+    path = workspace / "ontology" / "extensions" / "own.ttl"
+    path.write_text("# A note from the author.\n" + EXT, encoding="utf-8")
+    declare_in_folder(str(workspace))
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("# A note from the author.\n" + EXT.rstrip())
+    assert "hasShedDoorCountAttribute" in text
 
 
 def test_a_workspace_without_an_extension_gets_one(tmp_path):
@@ -192,3 +246,7 @@ def test_the_emitter_uses_the_declared_predicate_of_the_nearest_ancestor():
     assert _attribute_predicate(view, "BikeShed", "DoorCount") == "shedDoors"
 
 
+def test_the_emitter_falls_back_to_the_scaffold_name_without_a_declaration():
+    view = with_core(Graph().parse(data=EXT, format="turtle"))
+    assert _attribute_predicate(view, "Shed", "DoorCount") == "hasShedDoorCountAttribute"
+    assert _attribute_predicate(None, "Shed", "DoorCount") == "hasShedDoorCountAttribute"

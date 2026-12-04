@@ -36,6 +36,82 @@ def test_attribute_kind_tags_old_and_new():
     assert kind_of("not a dict") is None
 
 
+def test_time_series_keys_by_hierarchy():
+    assert is_time_series_key("hasLiveTimeSeries")
+    assert is_time_series_key("hasTimeSeries")
+    assert not is_time_series_key("hasLiveTimeSeriesReference")
+    assert is_time_series_reference_key("hasLiveTimeSeriesReference")
+    assert is_time_series_reference_key("hasTimeSeriesReference")
+    # Spelt with "TimeSeries" but no such property: the old substring test
+    # took these as time series keys.
+    for key in ("TimeSeriesNote", "hasLiveTimeSeries_unit", "time_series_reference"):
+        assert not is_time_series_key(key)
+        assert not is_time_series_reference_key(key)
+    assert not has_time_series_data(["TimeSeriesNote", "unit", "value"])
+    assert has_time_series_data(["unit", "hasHistoricTimeSeriesReference"])
+
+
+def test_scenario_by_hierarchy():
+    assert names_scenario_class("Scenario")
+    assert not names_scenario_class("ScenarioPlanner")
+    assert not names_scenario_class("WindTurbine")
+
+
+def test_emitter_does_not_retype_on_a_spelling():
+    """A nested key that merely contains "TimeSeries" no longer turns an
+    attribute dynamic; a real time series reference still does."""
+    from backend.scenario_builder.emitter import resolve_enhanced_attribute_value
+
+    comp = {"type": "Pump", "uri": "https://x.org/Pump/p1",
+            "attributes": {"Power": {"value": 5, "unit": "KiloW",
+                                     "attribute_type": "PhysicalAttribute"}},
+            "nested_properties": {"Power": {"TimeSeriesNote": "x"}}}
+    _, _, data = resolve_enhanced_attribute_value(comp, "Power")
+    assert kind_of(data) is AttributeKind.PHYSICAL
+
+    comp["nested_properties"]["Power"] = {"hasLiveTimeSeriesReference": "p.csv"}
+    _, _, data = resolve_enhanced_attribute_value(comp, "Power")
+    assert data["attribute_type"] is AttributeKind.DYNAMIC
+
+
+def test_reload_skips_attribute_nodes_by_type_not_predicate_name():
+    """An attribute node linked by a predicate not spelt has...Attribute is
+    still an attribute (it is typed under dici_onto:Attribute); the old
+    predicate-name test listed it as a component."""
+    from backend.scenario_builder.reload import draft_from_ttl
+
+    ttl = """
+    @prefix dici_onto: <https://digicities.info/ontology#> .
+    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+    <https://x.org/S> a dici_onto:Scenario ; rdfs:label "S" .
+    <https://x.org/Pump/p1> a dici_onto:Pump ;
+        dici_onto:ratedBy <https://x.org/Pump/p1/Power> ;
+        dici_onto:usedInScenario <https://x.org/S> .
+    <https://x.org/Pump/p1/Power> a dici_onto:Power, dici_onto:PhysicalAttribute ;
+        dici_onto:usedInScenario <https://x.org/S> .
+    """
+    draft = draft_from_ttl(ttl)
+    assert [c["uri"] for c in draft["components"]] == ["https://x.org/Pump/p1"]
+    assert draft["components"][0]["type"] == "Pump"
+
+
+def test_reload_takes_types_from_the_graph_never_the_iri():
+    """A bare reference has no rdf:type in a thin scenario. Its type comes from
+    the workspace graph; without it the type is None and a warning says so.
+    The old fallback read "WindTurbine" off the IRI path."""
+    from backend.scenario_builder import build_scenario_ttl
+    from backend.scenario_builder.reload import draft_from_ttl
+
+    wt = "https://x.org/proj/ws/WindTurbine/T1"
+    ttl = build_scenario_ttl("S", "ws", [wt], [])
+    draft = draft_from_ttl(ttl)
+    assert draft["components"][0]["type"] is None
+    assert draft["warnings"] and wt in draft["warnings"][0]
+
+    draft = draft_from_ttl(ttl, instance_types={wt: "Turbine"})
+    assert draft["components"][0]["type"] == "Turbine" and not draft["warnings"]
+
+
 def test_temporal_precision_by_individual():
     """Precisions are the core's TemporalPrecision individuals. A name that is
     none of them ("DayPrecision") is no precision: it gets no datatype of its

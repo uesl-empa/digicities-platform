@@ -130,6 +130,25 @@ def test_a_price_series_keeps_its_currency(tmp_path):
     assert g.value(series["Tariff"], QUDT_UNIT) is not None
 
 
+def test_a_kind_of_source_is_the_value_the_ontology_declares(tmp_path):
+    """A Reference sheet's ReferenceType names a declared value of ReferenceType
+    (found by its label), as a categorical cell does; core's DOI stays as written."""
+    kind = URIRef(f"{D.ReferenceType}/OnboardedFile")
+
+    def declare_the_kind(schema):
+        schema.add((kind, rdflib.RDF.type, rdflib.OWL.NamedIndividual))
+        schema.add((kind, rdflib.RDF.type, D.ReferenceType))
+        schema.add((kind, rdflib.RDFS.label, rdflib.Literal("OnboardedFile")))
+
+    g, _, _ = build_replica(tmp_path, PROJ, {
+        "Pipe": ([("id",)], [("p1",)]),
+        "Reference": ([("id",), ("description",), ("ReferenceType",)],
+                      [("r1", "a file", "OnboardedFile"), ("r2", "a paper", "DOI")]),
+    }, declare=declare_the_kind)
+    assert next(g.objects(URIRef(f"{PROJ}/Reference/r1"), D.hasReferenceType)) == kind
+    assert next(g.objects(URIRef(f"{PROJ}/Reference/r2"), D.hasReferenceType)) == D.DOI
+
+
 def test_an_access_date_is_typed_as_what_it_is(tmp_path):
     """A date, or a time stamp at midnight, is an xsd:date; a time stamp with a
     time of day an xsd:dateTime; text that is neither stays text."""
@@ -183,6 +202,26 @@ def test_a_count_with_a_unit_stays_a_whole_number_in_the_graph(lots):
     assert mass.datatype == XSD.decimal and float(mass) == 1.59
 
 
+def test_each_moment_and_the_count_are_sent_as_written(lots):
+    _g, ttl, onto = lots
+    scenario = f"""
+@prefix dici_onto: <https://digicities.info/ontology#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<{LOTS_PROJ}/Baseline> a dici_onto:Scenario ; rdfs:label "Baseline" .
+<{LOTS_PROJ}/CL_0> a dici_onto:ComponentLink ; dici_onto:hasInputEntity <{LOTS_PROJ}/Baseline> ;
+    dici_onto:linksInputyEntityTo <{LOTS_PROJ}/Lot/l1> ; dici_onto:usedInScenario <{LOTS_PROJ}/Baseline> .
+"""
+    t = {"service_name": "lots", "scenario_data": {"lots": {"link": "CL.Scenario.Lot", "template": {
+        "uri": "Lot.URI", "picked": "Lot.Picked", "departed": "Lot.Departed", "built": "Lot.Built",
+        "bins": "Lot.Bins", "bins_asked": {"ref": "Lot.Bins", "unit": "UNITLESS"},
+        "mass_kg": {"ref": "Lot.Mass", "unit": "KiloGM"}}}}}
+    lot = convert_scenario(t, ttl + scenario, ontology_graph=onto)["scenario_data"]["lots"][0]
+    assert (lot["picked"], lot["departed"], lot["built"]) == ("2026-10-05", "2026-10-08T06:10:00+02:00", "1990")
+    for name in ("bins", "bins_asked"):            # asked in its own unit, it stays whole
+        assert lot[name] == 6 and isinstance(lot[name], int)
+    assert lot["mass_kg"] == pytest.approx(1590.0)
+
+
 # ── replica to payload: identifiers and infinity ─────────────────────────────
 
 P = "https://digicities.info/proj/held/"
@@ -231,3 +270,7 @@ def test_an_identifier_arrives_as_its_text():
     assert _converters({"tech_id": "EnergyConverter.TechId"})["boiler"]["tech_id"] == "007"
 
 
+def test_infinity_is_the_text_inf_and_the_payload_stays_strict_json():
+    sent = _converters({"cap_2030": "EnergyConverter.CapMax2030", "cap_2040": "EnergyConverter.CapMax2040",
+                        "floor": "EnergyConverter.Floor"})
+    assert sent["ccgt"] == {"cap_2030": 1000000.0, "cap_2040": "inf", "floor": "-inf"}

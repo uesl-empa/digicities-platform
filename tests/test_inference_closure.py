@@ -66,6 +66,13 @@ def closed() -> "rdflib.Graph":
     return g
 
 
+def test_useful_closure_is_present(closed):
+    t1 = rdflib.URIRef("https://digicities.info/proj/t/WindTurbine/T1")
+    component = rdflib.URIRef(f"{ONTO}Component")
+    # instance typing with named ancestors — the reason the closure exists
+    assert (t1, rdflib.RDF.type, component) in closed
+
+
 def test_no_reflexive_sameas_survives(closed):
     loops = [t for t in closed if t[1] == rdflib.OWL.sameAs and t[0] == t[2]]
     assert loops == []

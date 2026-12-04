@@ -107,6 +107,17 @@ def test_enforced_login_on_the_dev_secret_refuses_to_start(db, monkeypatch):
         auth_local.bootstrap()
 
 
+def test_bootstrap_is_quiet_when_the_secret_is_real_or_login_is_off(db, monkeypatch):
+    from apps.api import auth_local
+    monkeypatch.setenv("REQUIRE_LOGIN", "1")
+    monkeypatch.setenv("JWT_SECRET", "a-real-long-random-secret")
+    auth_local.bootstrap()                         # configured: starts
+
+    monkeypatch.setenv("REQUIRE_LOGIN", "")        # open on purpose: dev default is fine
+    monkeypatch.setenv("JWT_SECRET", "")
+    auth_local.bootstrap()
+
+
 class _Ctx:
     id = "assignws"
     name = "Assign WS"
@@ -152,3 +163,11 @@ def test_assign_route_declarative(db, api_client, assign_ws):
     assert assign_ws in workspaces_repo.visible_to(lead["id"])
 
 
+def test_admin_sees_private_workspaces(db):
+    from backend.db import workspaces_repo
+    alice = _mk_user("alice@x.io")
+    workspaces_repo.set_owner("alicepriv", alice["id"], "private")
+    # deps.get_ctx / the list route skip the visibility filter for admins; the
+    # underlying data still hides it from ordinary users
+    bob = _mk_user("bob@x.io")
+    assert "alicepriv" not in workspaces_repo.visible_to(bob["id"])

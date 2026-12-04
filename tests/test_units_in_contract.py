@@ -85,6 +85,20 @@ def field(payload, name):
 
 # -- the arithmetic, from QUDT's factors ---------------------------------------
 
+def test_power_energy_and_temperature_convert():
+    assert convert(0.1, "unit:MegaW", "KiloW") == pytest.approx(100)
+    assert convert(5000, "http://qudt.org/vocab/unit/KiloW-HR", "MegaW-HR") == pytest.approx(5)
+    assert convert(20, "unit:DEG_C", "K") == pytest.approx(293.15)
+    assert convert(32, "unit:DEG_F", "DEG_C") == pytest.approx(0, abs=1e-9)
+    assert convert(90, "unit:PERCENT", "UNITLESS") == pytest.approx(0.9)
+
+
+def test_a_different_kind_of_quantity_is_refused():
+    with pytest.raises(UnitRefused, match="different kind of quantity"):
+        convert(5, "unit:MegaW-HR", "KiloW")
+    with pytest.raises(UnitRefused, match="not a QUDT unit"):
+        convert(5, "unit:Wombat", "KiloW")
+
 
 def test_a_value_already_in_the_unit_asked_for_passes_even_when_qudt_does_not_know_it():
     assert convert(60, "unit:KiloW-HR-PER-YR", "KiloW-HR-PER-YR") == 60
@@ -102,6 +116,13 @@ def test_a_value_with_no_unit_is_only_a_plain_number():
         convert(100, "unit:None", "KiloW")
     with pytest.raises(UnitRefused, match="states no unit"):
         convert(0.9, None, "PERCENT")          # 0.9 or 90? the value does not say
+
+
+def test_a_cost_converts_by_what_it_is_per_never_by_currency():
+    assert convert_cost(100, "unit:MegaW-HR", "http://qudt.org/vocab/currency/CHF",
+                        "KiloW-HR", "CHF") == pytest.approx(0.1)
+    with pytest.raises(UnitRefused, match="no exchange rates"):
+        convert_cost(0.1, "unit:KiloW-HR", "http://qudt.org/vocab/currency/EUR", "KiloW-HR", "CHF")
 
 
 # -- the contract ---------------------------------------------------------------
@@ -130,6 +151,19 @@ def test_values_arrive_in_the_unit_the_field_names():
     assert field(payload, "CapMin") == "inf"                 # no limit stays no limit
 
 
+def test_a_field_without_a_unit_sends_the_value_as_held():
+    _, check, payload = run(CapMax="EnergyConverter.CapMax")
+    assert check.is_valid and field(payload, "CapMax") == 0.1
+
+
+def test_energy_where_power_is_asked_is_refused_and_not_sent():
+    raw, check, payload = run(AnnualHeat={"ref": "EnergyConverter.AnnualHeat", "unit": "KiloW"})
+    assert "different kind of quantity" in refusal_reason(field(raw, "AnnualHeat"))
+    assert not check.is_valid
+    assert any("not in the unit asked for" in e and "boilers[1].AnnualHeat" in e for e in check.errors)
+    assert field(payload, "AnnualHeat") is None
+
+
 def test_another_currency_is_refused():
     _, check, _ = run(PriceEuro={"ref": "EnergyCarrierFlow.PriceEuro", "unit": "KiloW-HR", "currency": "CHF"})
     assert any("no exchange rates" in e for e in check.errors)
@@ -149,6 +183,14 @@ def test_a_series_must_already_be_in_the_unit_asked_for():
     assert field(payload, "Demand") is None
     _, check, _ = run(Demand={"ref": ref, "unit": "KiloW-HR"})
     assert any("different kind of quantity" in e for e in check.errors)
+
+
+def test_an_optional_field_refused_for_its_unit_is_a_warning():
+    t = template(AnnualHeat={"ref": "EnergyConverter.AnnualHeat", "unit": "KiloW"})
+    t["optional_attributes"] = ["EnergyConverter.AnnualHeat"]
+    raw = convert_scenario(t, TTL, clean=False)
+    check = validate_payload(raw, t)
+    assert check.is_valid and any("not in the unit asked for" in w for w in check.warnings)
 
 
 def test_a_materialized_scenario_keeps_its_series_units():

@@ -103,6 +103,81 @@ def test_categorical_value_is_derived_from_the_schema(client):
     assert len(cat[cat["attribute"] == f"{P}/x/stated"]) == 1
 
 
+def test_a_class_typed_as_an_attribute_is_never_a_category():
+    """A materialised OWL closure can type a CLASS as an instance of an
+    attribute class; that class is not a category value."""
+    from backend.graphdb.queries.components import get_component_attributes_comprehensive
+    c = _client()
+    c.ds.graph(URIRef(ONTOLOGY_GRAPH)).parse(data=f"""
+        @prefix dici_onto: <{D}> .
+        @prefix owl: <http://www.w3.org/2002/07/owl#> .
+        dici_onto:Area a owl:Class, owl:NamedIndividual, dici_onto:Roof .
+    """, format="turtle")
+    c.ds.graph(URIRef(CLASSES_AND_ATTRIBUTES_GRAPH)).add(
+        (URIRef(f"{P}/x/roof"), RDF.type, URIRef(f"{D}Area")))
+    df = get_component_attributes_comprehensive(c, "Building")
+    cat = df[(df["property"] == f"{D}hasCategoricalValue") & (df["attribute"] == f"{P}/x/roof")]
+    assert list(cat["value"]) == [f"{D}Rooftop"]
+
+
+def test_type_label_falls_back_to_local_name(client):
+    from backend.graphdb.queries.components import get_component_types_with_instances
+    c = _client()
+    c.ds.graph(URIRef(ONTOLOGY_GRAPH)).remove(
+        (URIRef(f"{D}Site"), rdflib.RDFS.label, None))
+    df = get_component_types_with_instances(c)
+    assert dict(zip(df["componentName"], df["instanceCount"])) == {"Building": 2, "Site": 1}
+
+
+def test_broad_link_fallback_skips_provenance_and_attributes(client):
+    from backend.graphdb.queries.system_description import query_all_component_relationships
+    df = query_all_component_relationships(client)
+    links = set(zip(df["source"], df["linkProperty"], df["target"]))
+    assert (f"{P}/b1", f"{D}standsOn", f"{P}/s1") in links
+    assert (f"{P}/b1", f"{D}sameSiteAs", f"{P}/b2") in links
+    assert not [l for l in links if l[1] == f"{D}fromCatalogue"]
+
+
+def test_scenario_materialisation_redirects_attribute_edges_by_meaning():
+    """An override replaces an attribute reached through a predicate with no
+    "Attribute" in its name (declared in the extension) and through an
+    undeclared predicate whose object is a core-typed attribute node."""
+    from backend.graphdb.queries.scenarios import materialize_scenario_graphs
+    onto = Graph().parse(data=ONTOLOGY, format="turtle")
+    rep = Graph().parse(data=f"""
+        @prefix dici_onto: <{D}> .
+        @prefix qudt: <http://qudt.org/schema/qudt/> .
+        <{P}/b1> a dici_onto:Building ; dici_onto:carries <{P}/b1/Area> ;
+            dici_onto:holds <{P}/b1/Height> .
+        <{P}/b1/Area> a dici_onto:Area, dici_onto:PhysicalAttribute ; qudt:value 5 .
+        <{P}/b1/Height> a dici_onto:PhysicalAttribute ; qudt:value 9 .
+    """, format="turtle")
+    scn = Graph().parse(data=f"""
+        @prefix dici_onto: <{D}> .
+        @prefix qudt: <http://qudt.org/schema/qudt/> .
+        <{P}/scn> a dici_onto:Scenario .
+        <{P}/b1> dici_onto:usedInScenario <{P}/scn> .
+        <{P}/b1/Area_new> a dici_onto:Area, dici_onto:PhysicalAttribute ; qudt:value 6 ;
+            dici_onto:supersedesAttribute <{P}/b1/Area> ; dici_onto:usedInScenario <{P}/scn> .
+        <{P}/b1/Height_new> a dici_onto:PhysicalAttribute ; qudt:value 10 ;
+            dici_onto:supersedesAttribute <{P}/b1/Height> ; dici_onto:usedInScenario <{P}/scn> .
+    """, format="turtle")
+    out = Graph().parse(data=materialize_scenario_graphs(scn, rep, f"{P}/scn",
+                                                         ontology_graph=onto), format="turtle")
+    b1 = URIRef(f"{P}/b1")
+    assert (b1, URIRef(f"{D}carries"), URIRef(f"{P}/b1/Area_new")) in out
+    assert (b1, URIRef(f"{D}holds"), URIRef(f"{P}/b1/Height_new")) in out
+    assert not list(out.triples((b1, None, URIRef(f"{P}/b1/Area"))))
+
+
+def test_collection_kind_comes_from_the_type_iri():
+    from backend.collections import CollectionKind, collection_kind
+    assert collection_kind(f"{D}Set") is CollectionKind.SET
+    assert collection_kind(URIRef(f"{D}GroupedSet")) is CollectionKind.GROUPED_SET
+    with pytest.raises(KeyError):
+        collection_kind(f"https://example.org/other#Set")
+
+
 def test_explorer_categorical_reads_the_value_row_and_never_guesses():
     from backend.explorer.attributes import AttributeProcessor
     proc = AttributeProcessor()
@@ -116,3 +191,52 @@ def test_explorer_categorical_reads_the_value_row_and_never_guesses():
     assert proc._process_categorical_attribute(bare, "Roof") == "Unknown Category"
 
 
+def test_converter_reads_scenario_and_category_from_the_ontology():
+    """CL.Retrofit.Building resolves its source as the scenario because the
+    schema says Retrofit is a Scenario; the categorical value is the node's
+    hasCategoricalValue even though its IRI fits no naming convention."""
+    from backend.api_submission.ttl_converter import convert_scenario
+    onto = Graph().parse(data=f"""
+        @prefix dici_onto: <{D}> .
+        @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+        dici_onto:Retrofit rdfs:subClassOf dici_onto:Scenario .
+    """, format="turtle")
+    ttl = f"""
+        @prefix dici_onto: <{D}> .
+        <{P}/scn> a dici_onto:Scenario .
+        <{P}/link> a dici_onto:ComponentLink ;
+            dici_onto:hasInputEntity <{P}/scn> ; dici_onto:linksInputyEntityTo <{P}/b1> .
+        <{P}/b1> a dici_onto:Building ; dici_onto:hasBuildingRoofAttribute <{P}/n/42> .
+        <{P}/n/42> a dici_onto:Roof, dici_onto:CategoricalAttribute, dici_onto:Rooftop ;
+            dici_onto:hasCategoricalValue dici_onto:Rooftop .
+    """
+    template = {"service_name": "s", "scenario_data": {
+        "buildings": {"link": "CL.Retrofit.Building", "template": {"roof": "Building.Roof"}}}}
+    payload = convert_scenario(template, ttl, ontology_graph=onto)
+    assert payload["scenario_data"]["buildings"] == [{"roof": "Rooftop"}]
+
+
+def test_attribute_values_read_the_closure_edge_before_the_path():
+    """ehubX (2026-10-13): the path form took over two minutes for 158
+    technologies. The closure's hasAttribute edge answers it; the path form is
+    only the fallback for a workspace built before the closure."""
+    import pandas as pd
+    from backend.graphdb.queries.components import get_component_attributes_comprehensive
+
+    class Recorder:
+        def __init__(self, first):
+            self.first, self.seen = first, []
+
+        def sparql_api_query(self, query, out_format="df", **kw):
+            self.seen.append(query)
+            return self.first if len(self.seen) == 1 else pd.DataFrame(
+                {"instance": ["i"], "attribute": ["a"], "property": ["p"], "value": ["v"]})
+
+    rows = pd.DataFrame({"instance": ["i"], "attribute": ["a"], "property": ["p"],
+                         "value": ["v"]})
+    fast = Recorder(rows)
+    assert len(get_component_attributes_comprehensive(fast, "Technology")) == 1
+    assert len(fast.seen) == 1 and "subPropertyOf* dici_onto:hasAttribute" not in fast.seen[0]
+    old = Recorder(pd.DataFrame())
+    get_component_attributes_comprehensive(old, "Technology")
+    assert len(old.seen) == 2 and "subPropertyOf* dici_onto:hasAttribute" in old.seen[1]

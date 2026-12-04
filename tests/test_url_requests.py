@@ -101,6 +101,15 @@ def _saver(kept):
     return save
 
 
+# ── the request in the URL ───────────────────────────────────────────────────
+def test_records_one_per_component_and_shared_fields_go_with_each():
+    assert url_records({"service_name": "S", "description": "d", "units": {"a": "KiloW"},
+                        "scenario_data": {"fraction": 0.5, "areas": [{"area": "A"}, {"area": "B"}]}}) == [
+        {"fraction": 0.5, "area": "A"}, {"fraction": 0.5, "area": "B"}]
+    # No list is one call; a field nearer the component wins.
+    assert url_records({"scenario_data": {"uri": "run", "park": {"uri": "p", "x": 1}}}) == [{"uri": "p", "x": 1}]
+
+
 @pytest.mark.parametrize("payload, names", [
     ({"a": [{"x": 1}], "b": [{"y": 1}]}, "a, b"),
     ({"a": [{"x": [{"y": 1}]}]}, "a.x"),
@@ -111,6 +120,15 @@ def test_what_a_url_cannot_carry_is_refused_by_name(payload, names):
         url_records(payload)
 
 
+def test_get_fills_the_path_and_sends_the_rest_as_the_query(service):
+    tr = submit_http({"service_name": "S", "scenario_data": {"fraction": 0.5, "areas": [{"area": "1 A/B"}]}},
+                     url=f"{service}/simulate/{{area}}", method="get", timeout=5)
+    assert tr.success and tr.status_code == 200
+    assert _Service.seen[0][1] == "/simulate/1%20A%2FB?fraction=0.5"
+    call = tr.response_data["calls"][0]
+    assert call["request"] == {"fraction": 0.5, "area": "1 A/B"} and call["response"]["status"] == "success"
+
+
 def test_get_makes_one_call_per_component_and_a_failure_does_not_stop_the_others(service):
     tr = submit_http({"areas": [{"area": "A"}, {"area": "BAD"}, {"area": "C"}]},
                      url=f"{service}/simulate/{{area}}", method="GET", timeout=5)
@@ -119,10 +137,25 @@ def test_get_makes_one_call_per_component_and_a_failure_does_not_stop_the_others
     assert tr.error_message.startswith("1 of 3 calls failed")
 
 
+def test_get_stops_when_nothing_answers():
+    tr = submit_http({"areas": [{"area": "A"}, {"area": "B"}]},
+                     url="http://127.0.0.1:9/simulate/{area}", method="GET", timeout=2)
+    assert not tr.success and len(tr.response_data["calls"]) == 1
+    assert "1 of 2 calls failed, and 1 were not made" in tr.error_message
+
+
 def test_a_field_the_url_needs_and_the_request_lacks_sends_nothing(service):
     tr = submit_http({"areas": [{"area": "A"}, {"fraction": 1}]},
                      url=f"{service}/simulate/{{area}}", method="GET", timeout=5)
     assert not tr.success and "needs area" in tr.error_message and _Service.seen == []
+
+
+def test_a_url_field_survives_the_environment_expansion(monkeypatch):
+    monkeypatch.delenv("MODEL_URL", raising=False)
+    url = "${MODEL_URL:-http://fallback:1}/simulate/{pc6}"
+    assert resolve_connection({"url": url, "method": "GET"})["url"] == "http://fallback:1/simulate/{pc6}"
+    monkeypatch.setenv("MODEL_URL", "http://real:2")
+    assert resolve_connection({"url": url, "method": "GET"})["url"] == "http://real:2/simulate/{pc6}"
 
 
 def test_post_still_rejects_other_methods():
@@ -160,6 +193,25 @@ def test_the_turtle_says_which_response_field_holds_the_link():
     assert 'hasResultFileField "result.url"' in ttl
 
 
+def test_each_file_is_kept_with_its_instance_before_the_next_run_overwrites_it(service):
+    contract = _contract(service)
+    payload = {"scenario_data": {"fraction": 0.2, "area_block": [{"area": "A"}, {"area": "B"}]}}
+    tr = submit_via_connection(payload, contract["connection"])
+    kept = {}
+    entries = fetch_result_files(contract, tr.response_data, tr.success, _saver(kept))
+    assert [(e["component"], e["instance"], e["saved"], e["rows"], e["missing_columns"]) for e in entries] == [
+        ("Area", "A", "results/1_profile_A.csv", 3, []), ("Area", "B", "results/2_profile_B.csv", 3, [])]
+    assert entries[0]["columns"] == ["timestamp", "demand_kwh", "pv_kwh"]
+    assert entries[0]["source"] == f"{service}/files/profile_A.csv"
+
+    # The same area again at another fraction: the service overwrites, the run keeps its own.
+    tr2 = submit_via_connection({"scenario_data": {"fraction": 0.9, "area_block": [{"area": "A"}]}},
+                                contract["connection"])
+    later = {}
+    fetch_result_files(contract, tr2.response_data, tr2.success, _saver(later))
+    assert b"fraction 0.2" in kept["1_profile_A.csv"] and b"fraction 0.9" in later["1_profile_A.csv"]
+
+
 def test_without_identified_by_a_file_belongs_to_the_uri_the_call_sent(service):
     contract = _contract(service)
     del contract["outputs"][0]["identified_by"]
@@ -167,6 +219,14 @@ def test_without_identified_by_a_file_belongs_to_the_uri_the_call_sent(service):
     assert fetch_result_files(contract, tr.response_data, tr.success, _saver({}))[0]["instance"] == "https://x/Area/A"
     contract["outputs"][0]["component"] = "Scenario"
     assert "instance" not in fetch_result_files(contract, tr.response_data, tr.success, _saver({}))[0]
+
+
+def test_columns_the_contract_declares_and_the_file_lacks_are_named(service):
+    contract = _contract(service)
+    contract["outputs"][0]["attributes"]["wind_kwh"] = "Area.Wind"
+    tr = submit_via_connection({"area_block": [{"area": "A"}]}, contract["connection"])
+    entry = fetch_result_files(contract, tr.response_data, tr.success, _saver({}))[0]
+    assert entry["missing_columns"] == ["wind_kwh"]
 
 
 def test_a_lost_file_or_link_is_an_error_in_its_entry_and_failed_calls_have_none(service):
@@ -183,6 +243,12 @@ def test_a_lost_file_or_link_is_an_error_in_its_entry_and_failed_calls_have_none
     assert fetch_result_files(contract, failed, False, _saver({})) == []
 
 
+def test_a_refusal_is_reported_in_the_services_own_words_and_in_full(service):
+    why = "6 of 6 buildings are incomplete, so nothing was run.\n" + "Building/1: FootprintArea is missing\n" * 30
+    got = submit_http({"why": why}, url=f"{service}/run", timeout=5)
+    assert got.success is False and got.error_message == why
+
+
 def test_a_post_response_can_link_a_file_too_and_a_base_url_can_serve_it(service):
     contract = _contract("http://not-used.invalid", file_base_url=service, method="POST")
     _Service.files["profile_A.csv"] = CSV
@@ -190,6 +256,25 @@ def test_a_post_response_can_link_a_file_too_and_a_base_url_can_serve_it(service
     entry = fetch_result_files(contract, response, True, _saver({}))[0]
     assert entry["source"] == f"{service}/files/profile_A.csv" and entry["rows"] == 2
     assert fetch_result_files(contract, response, False, _saver({})) == []
+
+
+def test_credentials_go_only_to_the_services_own_host(service):
+    contract = _contract(service, auth_type="bearer", auth_credentials={"token": "secret"})
+    _Service.files["profile_A.csv"] = CSV
+    fetch_result_files(contract, {"result": {"url": "/files/profile_A.csv"}}, True, _saver({}))
+    assert _Service.seen[-1][2].get("Authorization") == "Bearer secret"
+
+    elsewhere = _contract("http://other.invalid", auth_type="bearer", auth_credentials={"token": "secret"},
+                          method="POST")
+    fetch_result_files(elsewhere, {"result": {"url": f"{service}/files/profile_A.csv"}}, True, _saver({}))
+    assert "Authorization" not in _Service.seen[-1][2]
+
+
+def test_a_contract_without_a_file_field_fetches_nothing(service):
+    contract = _contract(service)
+    del contract["outputs"][0]["file_field"]
+    assert fetch_result_files(contract, {"result": {"url": "/files/x.csv"}}, True, _saver({})) == []
+    assert _Service.seen == []
 
 
 # ── through the API routes ───────────────────────────────────────────────────

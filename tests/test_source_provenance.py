@@ -107,6 +107,17 @@ def sources() -> pd.DataFrame:
     return get_component_sources(_client(), "Wind Turbine")
 
 
+def test_record_level_source_is_found(sources):
+    inst = sources[sources.scope == "instance"]
+    assert sorted(i.rsplit("/", 1)[1] for i in inst["instance"]) == ["T1", "T3"]
+    row = inst[inst["instance"] == f"{PROJ}/WindTurbine/T1"].iloc[0]
+    assert row["instance"].endswith("/T1")
+    assert row["sourceLabel"] == "park_alkmaar.yaml"
+    assert row["sourceType"] == "OnboardedFile"       # local name, not the full IRI
+    assert row["sourceUrl"] == "default-configs/park_alkmaar.yaml"
+    assert row["sourceDate"] == "2026-08-13"
+
+
 def test_value_level_source_is_found_and_names_its_attribute(sources):
     attr = sources[sources.scope == "attribute"]
     assert len(attr) == 1

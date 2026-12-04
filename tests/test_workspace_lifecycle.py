@@ -75,6 +75,38 @@ class FakeClient:
 # open_workspace
 # ---------------------------------------------------------------------------
 
+def test_open_workspace_happy_path(registry_root, monkeypatch):
+    provisioned = {}
+
+    def fake_provision(ctx):
+        provisioned["ctx"] = ctx
+        return True
+
+    monkeypatch.setattr(lifecycle, "ensure_workspace_repo", fake_provision)
+    opened = open_workspace(WS_ID, token="tok", client_factory=FakeClient)
+
+    assert opened.ctx is not None and opened.ctx.id == WS_ID
+    assert opened.ctx.name == "Lifecycle WS"  # metadata-derived registry name
+    assert provisioned["ctx"] is opened.ctx
+    assert opened.provisioned and opened.provision_error is None
+    assert opened.graphdb_repository == WS_ID
+    assert isinstance(opened.client, FakeClient)
+    assert opened.client.token == "tok"
+    assert opened.client.selected_repo == WS_ID
+    assert opened.connected and opened.client_error is None
+
+
+def test_open_workspace_unknown_id_still_builds_client(registry_root, monkeypatch):
+    """Pre-registry ids (e.g. Keycloak groups) fall back to id-as-repo."""
+    monkeypatch.setattr(lifecycle, "ensure_workspace_repo",
+                        lambda ctx: pytest.fail("must not provision without a ctx"))
+    opened = open_workspace("not-in-registry", token="tok", client_factory=FakeClient)
+
+    assert opened.ctx is None
+    assert not opened.provisioned and opened.provision_error is None
+    assert opened.graphdb_repository == "not-in-registry"
+    assert opened.client.selected_repo == "not-in-registry"
+
 
 def test_open_workspace_provisioning_failure_is_nonfatal(registry_root, monkeypatch):
     def boom(ctx):
@@ -157,6 +189,12 @@ def test_to_host_display_path_table(monkeypatch, host_root, ws_dir, path, expect
     assert to_host_display_path(path) == expected
 
 
+def test_to_host_display_path_requires_both_env(monkeypatch):
+    monkeypatch.delenv("USECASES_HOST_PATH", raising=False)
+    monkeypatch.setenv("USECASES_DIR", "/app/data/usecases")
+    assert to_host_display_path("/app/data/usecases/foo") is None
+
+
 def test_candidate_local_roots_env_first_and_deduped(monkeypatch):
     from backend.workspace.registry import DEFAULT_USECASES_DIR
     monkeypatch.setenv("USECASES_DIR", str(DEFAULT_USECASES_DIR))
@@ -164,6 +202,30 @@ def test_candidate_local_roots_env_first_and_deduped(monkeypatch):
     # env dir equals the default → deduped, and stays first.
     assert roots[0] == str(DEFAULT_USECASES_DIR)
     assert len(roots) == len({__import__("os").path.normpath(r) for r in roots})
+
+
+def test_native_local_path_only_for_file_backends(registry_root):
+    from backend.workspace import load_registry
+    ctx = load_registry().by_id(WS_ID)
+    assert native_local_path(ctx) == str(registry_root / WS_ID)
+    assert native_local_path(None) is None
+    nonlocal_ctx = types.SimpleNamespace(storage=types.SimpleNamespace(
+        protocol="webdav", root="ws"))
+    assert native_local_path(nonlocal_ctx) is None
+
+
+def test_resolve_workspace_local_path_via_registry(registry_root):
+    assert resolve_workspace_local_path(WS_ID) == str(registry_root / WS_ID)
+
+
+def test_resolve_workspace_local_path_translates_to_host(registry_root, monkeypatch):
+    monkeypatch.setenv("USECASES_HOST_PATH", "/host/usecases")
+    # The registry resolves paths; the display translation maps them to the
+    # host side of the bind mount.
+    resolved = str(registry_root / WS_ID).replace("\\", "/")
+    monkeypatch.setenv("USECASES_DIR", str(registry_root))
+    assert resolve_workspace_local_path(WS_ID) == f"/host/usecases/{WS_ID}"
+    assert to_host_display_path(resolved) == f"/host/usecases/{WS_ID}"
 
 
 def test_resolve_workspace_local_path_unknown_id(registry_root):
@@ -197,6 +259,15 @@ def test_load_workspace_metadata_unknown_id_empty(registry_root):
     assert load_workspace_metadata("nope") == {}
 
 
+def test_read_workspace_metadata_missing_file(registry_root, tmp_path):
+    from backend.workspace import WorkspaceStorage
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    ctx = types.SimpleNamespace(storage=WorkspaceStorage.local(str(bare)))
+    assert read_workspace_metadata(ctx) == {}
+    assert read_workspace_metadata(None) == {}
+
+
 def test_read_workspace_metadata_rejects_non_dict_and_bad_json(tmp_path):
     from backend.workspace import WorkspaceStorage
     ws = tmp_path / "badmeta"
@@ -210,3 +281,11 @@ def test_read_workspace_metadata_rejects_non_dict_and_bad_json(tmp_path):
     assert read_workspace_metadata(ctx) == {}
 
 
+def test_api_workspace_info_uses_unified_reader(registry_root, api_client, monkeypatch):
+    """The REST API reads the same metadata.json through the same function."""
+    r = api_client.get(f"/api/workspaces/{WS_ID}/info")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["type"] == "District"
+    assert body["location"] == "Zurich"
+    assert body["name"] == "Lifecycle WS"

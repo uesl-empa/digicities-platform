@@ -46,6 +46,19 @@ def _store() -> MemoryStore:
     })
 
 
+def test_the_place_query_finds_has_location_and_located_in():
+    rows = sd.query_direct_located_in(_store())
+    found = {(r["source"], r["linkProperty"]) for _, r in rows.iterrows()}
+    assert found == {(f"{P}WindTurbine/T1", str(D.hasLocation)),
+                     (f"{P}WindTurbine/T2", str(D.locatedIn))}
+
+
+def test_discovered_links_carry_the_predicate_they_were_found_by():
+    links = discover_component_links(_store())
+    by_source = {lk["source_label"]: lk["link_property"] for lk in links}
+    assert by_source == {"T1": "hasLocation", "T2": "locatedIn"}
+
+
 def test_the_link_property_offer_is_the_cores_link_tree():
     from backend.replica_builder.model import DEFAULT_LINK_PROPERTIES
     assert {"locatedIn", "locationContains", "hasLocation", "partOf"} <= set(DEFAULT_LINK_PROPERTIES)
@@ -70,6 +83,15 @@ def _flow_store():
     ca.remove((None, None, None))
     ca.parse(data=FLOWS, format="turtle")
     return store
+
+
+def test_place_links_do_not_hide_a_flows_ends_and_carrier():
+    """A workspace with sites has place links; the flows' own links used to be
+    read only when there were none, so the Scenario Builder never offered them."""
+    found = {(lk["source_label"], lk["link_property"], lk["target_label"])
+             for lk in discover_component_links(_flow_store())}
+    assert {("H1_gas", "locatedAt", "H1"), ("buy", "hasSource", "supply"),
+            ("buy", "hasDestination", "H1_gas"), ("buy", "linksComponent", "gas")} <= found
 
 
 def test_a_flow_requirement_is_offered_once_per_pair():

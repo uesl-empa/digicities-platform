@@ -128,6 +128,37 @@ def test_an_explicit_external_prefix_is_untouched(graph):
     assert "https://vocab.example.org/ExternalThing" in _objects(graph)
 
 
+def test_no_phantom_instance_survives_the_closure(tmp_path):
+    """The end-to-end property: after materializing the closure, every instance of a
+    class is one the workbook defines."""
+    from backend.workspace.inference import materialize
+
+    xlsx = _workbook(tmp_path / "wb.xlsx")
+    ttl = tmp_path / "wb.ttl"
+    process_excel_to_ttl(PROJ, str(xlsx), str(ttl),
+                         ontology=declare_workbook(xlsx, tmp_path / "ws"))
+
+    g = rdflib.Graph()
+    g.parse(ttl, format="turtle")
+    g.parse(data="""
+        @prefix dici_onto: <https://digicities.info/ontology#> .
+        @prefix owl: <http://www.w3.org/2002/07/owl#> .
+        @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+        dici_onto:WindPark a owl:Class .
+        dici_onto:partOf a owl:ObjectProperty ; rdfs:range dici_onto:WindPark .
+    """, format="turtle")
+    materialize(g)
+
+    parks = {str(r[0]) for r in g.query(
+        "PREFIX d: <https://digicities.info/ontology#> SELECT ?i WHERE { ?i a d:WindPark }")}
+    # ParkA is the only WindPark row in the workbook. SomeOtherSheet/X is typed too —
+    # it is a deliberate out-of-workbook reference, not a typo — but NOPE and
+    # WindPark_ParkA must be nowhere.
+    assert f"{PROJ}/WindPark/ParkA" in parks
+    assert f"{PROJ}/WindPark/NOPE" not in parks
+    assert not any("WindPark_ParkA" in p for p in parks)
+
+
 def test_an_instance_is_named_by_its_record_id(graph):
     labels = set(graph.objects(rdflib.URIRef(f"{PROJ}/WindTurbine/T1"), rdflib.RDFS.label))
     assert labels == {rdflib.Literal("T1")}
@@ -136,6 +167,26 @@ def test_an_instance_is_named_by_its_record_id(graph):
 def test_a_label_the_sheet_gives_is_kept_alone(graph):
     labels = set(graph.objects(rdflib.URIRef(f"{PROJ}/WindPark/ParkA"), rdflib.RDFS.label))
     assert {str(x) for x in labels} == {"Park A"}
+
+
+def test_what_is_dropped_is_returned_one_note_per_column(tmp_path):
+    """A dropped link is told to the caller (the API, the agent), not only printed."""
+    xlsx = _workbook(tmp_path / "wb.xlsx", seven_row=True)
+    notes = process_excel_to_ttl(PROJ, str(xlsx), str(tmp_path / "wb.ttl"),
+                                 ontology=declare_workbook(xlsx, tmp_path / "ws"))
+    assert sorted(n.split(":")[0] for n in notes) == ["WindTurbine.bare", "WindTurbine.typo"]
+    assert "'WindPark/NOPE'" in next(n for n in notes if n.startswith("WindTurbine.typo"))
+
+
+def test_a_workbook_with_nothing_dropped_returns_no_notes(tmp_path):
+    xlsx = _workbook(tmp_path / "wb.xlsx", seven_row=True)
+    wb = openpyxl.load_workbook(xlsx)
+    ws = wb["WindTurbine"]
+    ws.cell(row=8, column=3, value="WindPark/ParkA")
+    ws.cell(row=8, column=4, value="WindPark/ParkA")
+    wb.save(xlsx)
+    assert process_excel_to_ttl(PROJ, str(xlsx), str(tmp_path / "wb.ttl"),
+                                ontology=declare_workbook(xlsx, tmp_path / "ws")) == []
 
 
 @pytest.mark.parametrize("seven_row", [False, True])

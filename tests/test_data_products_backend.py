@@ -90,8 +90,51 @@ def proc(ws_tree: Path, global_lib: Path) -> DataProductProcessor:
 
 # --------------------------------------------------------------- listings
 
+def test_lists_private_and_open_folders(proc):
+    assert proc.list_private_folders() == ["BatteryFleet"]
+    assert proc.list_open_folders() == ["SharedWeather"]
+
+
+def test_metadata_is_fast_and_scope_aware(proc):
+    meta = proc.get_product_metadata("BatteryFleet", is_private=True)
+    assert meta["name"] == "BatteryFleet"
+    assert meta["is_private"] is True
+    assert meta["folder_path"] == "test-ws/private_data_products/BatteryFleet"
+    assert meta["ttl_path"].endswith("BatteryFleet/BatteryFleet.ttl")
+    assert meta["resource_count"] == 3
+    assert meta["ttl_size"] > 0
+
+    open_meta = proc.get_product_metadata("SharedWeather", is_private=False)
+    assert open_meta["is_private"] is False
+    assert open_meta["folder_path"] == "SharedWeather"  # no workspace prefix
+
+    assert proc.get_product_metadata("Nope", is_private=True) is None
+
 
 # --------------------------------------------------------------- processing
+
+def test_process_data_product_extracts_components_and_resources(proc):
+    product = proc.process_data_product("BatteryFleet", is_private=True)
+    assert product["type"] == "private"
+    assert product["workspace_id"] == "test-ws"
+    assert set(product["components"]) == {"Battery", "Building"}
+    assert product["component_count"] == 2
+    battery = product["components"]["Battery"][0]
+    assert battery["label"] == "Home Battery 1"
+    assert battery["attributes"]["StorageCapacity"]["value"] == 13.5
+    names = {r["name"]: r["type"] for r in product["resources"]}
+    assert names == {"demand.csv": "csv", "site.geojson": "geojson",
+                     "weather.epw": "epw"}
+    assert product["ttl_content"].startswith("#")
+
+    assert proc.process_data_product("Nope", is_private=True) is None
+
+
+def test_process_all_prefixes_keys_by_scope(proc):
+    products = proc.process_all_data_products()
+    assert set(products) == {"private:BatteryFleet", "global:SharedWeather"}
+    assert products["global:SharedWeather"]["type"] == "global"
+    assert products["global:SharedWeather"]["workspace_id"] is None
 
 
 # ---------------------------------------------------------- resource loading
@@ -111,6 +154,19 @@ def test_load_resource_file_parses_known_formats(proc):
     assert isinstance(epw, str) and epw.startswith("LOCATION,Zurich")
 
 
+def test_load_missing_resource_reports_and_returns_none(ws_tree, global_lib):
+    events = []
+    proc = DataProductProcessor(
+        workspace_id="test-ws",
+        workspace_storage=WorkspaceStorage.local(str(ws_tree)),
+        global_storage=WorkspaceStorage.local(str(global_lib)),
+        on_status=lambda level, msg: events.append((level, msg)),
+    )
+    product = proc.process_data_product("BatteryFleet", is_private=True)
+    assert proc.load_resource_file(product, "nope.csv") is None
+    assert ("error", "Resource nope.csv not found in storage") in events
+
+
 # ------------------------------------------------------------ on_status seam
 
 def test_no_callback_default_is_silent(tmp_path, monkeypatch, capsys):
@@ -125,6 +181,16 @@ def test_no_callback_default_is_silent(tmp_path, monkeypatch, capsys):
     assert proc.process_data_product("X", is_private=False) is None
     out = capsys.readouterr()
     assert out.out == "" and out.err == ""
+
+
+def test_on_status_reports_the_old_streamlit_messages(tmp_path, monkeypatch):
+    monkeypatch.setenv("GLOBAL_DATA_PRODUCTS_DIR", str(tmp_path / "absent"))
+
+    events = []
+    DataProductProcessor(on_status=lambda level, msg: events.append((level, msg)))
+    assert ("warning",
+            "NextCloud credentials not found in environment variables "
+            "(NEXTCLOUD_BASIC_USERNAME, NEXTCLOUD_BASIC_PASSWORD)") in events
 
 
 def test_process_all_summary_goes_through_the_callback(proc):
@@ -168,6 +234,17 @@ def test_csv_preview_caps_rows_and_notes_the_cap():
     assert full["truncated"] is False and len(full["rows"]) == 10
 
 
+def test_geojson_summary_and_epw_parsing():
+    summary = analyzer.geojson_summary(GEOJSON)
+    assert summary == {"geojson_type": "FeatureCollection", "feature_count": 1,
+                       "properties": ["kind", "name"]}
+
+    header = analyzer.epw_head(EPW)
+    assert header[0].startswith("LOCATION,Zurich")
+    rows = analyzer.epw_sample_rows(EPW)
+    assert rows and rows[0]["Month"] == "1" and rows[0]["Temperature"] == "12.0"
+
+
 def test_resource_payload_tags_formats():
     df = pd.DataFrame({"v": [1, 2]})
     assert analyzer.resource_payload(df, "x.csv")["format"] == "csv"
@@ -182,6 +259,7 @@ def test_resource_payload_tags_formats():
 
 
 # ---------------------------------------------------------------------- shim
+
 
 
 # ------------------------------------------- use-case loader default wiring

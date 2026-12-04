@@ -57,6 +57,16 @@ def _sent(field) -> tuple:
     return carrier.get("soot"), (unit[0] or {}).get("soot") if unit else None
 
 
+def test_a_ratio_is_sent_with_its_two_units():
+    assert _sent("EnergyCarrier.SootPerHeat") == (0.2, "KiloGM-PER-KiloW-HR")
+
+
+@pytest.mark.parametrize("asked, value", [
+    ("KiloGM-PER-KiloW-HR", 0.2), ("GM-PER-KiloW-HR", 200.0), ("KiloGM-PER-MegaW-HR", 200.0)])
+def test_a_ratio_is_given_in_the_unit_asked_for(asked, value):
+    assert _sent({"ref": "EnergyCarrier.SootPerHeat", "unit": asked}) == (pytest.approx(value), asked)
+
+
 def test_a_ratio_is_refused_where_another_kind_of_quantity_is_asked():
     assert _sent({"ref": "EnergyCarrier.SootPerHeat", "unit": "KiloW"})[0] is None
 

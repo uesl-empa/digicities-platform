@@ -19,6 +19,13 @@ def _db(tmp_path, monkeypatch):
     return W
 
 
+def test_password_hash_roundtrip():
+    from apps.api.auth_local import hash_password, verify_password
+    h = hash_password("secret123")
+    assert verify_password("secret123", h)
+    assert not verify_password("wrong", h)
+
+
 def test_jwt_roundtrip():
     from apps.api.auth_local import make_token, _decode
     assert _decode(make_token("u1")) == "u1"
@@ -56,3 +63,11 @@ def test_ownership_visibility_and_acl(tmp_path, monkeypatch):
     assert "alicepriv" in workspaces_repo.visible_to(bob["id"])        # acl also grants visibility
 
 
+def test_db_disabled_is_open(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    import backend.db.session as S
+    S._engine.cache_clear()
+    S._sessionmaker.cache_clear()
+    from backend.db import workspaces_repo
+    assert workspaces_repo.visible_to("u") is None      # None = no filter (auth off)
+    assert workspaces_repo.can_edit("w", "u") is True

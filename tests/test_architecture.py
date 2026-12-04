@@ -102,6 +102,39 @@ def test_api_never_imports_streamlit_tree():
     )
 
 
+def test_api_imports_without_streamlit():
+    """``apps.api.main`` must import in a process where streamlit cannot.
+
+    The static check above catches direct imports; this one catches the
+    indirect kind — a backend module the API pulls in that itself imports
+    streamlit. A meta-path blocker makes any streamlit import raise, then the
+    whole API app is imported for real in a subprocess.
+    """
+    pytest.importorskip("fastapi")
+    code = textwrap.dedent("""
+        import importlib.abc
+        import sys
+
+        class BlockStreamlit(importlib.abc.MetaPathFinder):
+            def find_spec(self, name, path=None, target=None):
+                if name == "streamlit" or name.startswith("streamlit."):
+                    raise ImportError("streamlit is blocked: the API must not need it")
+                return None
+
+        sys.meta_path.insert(0, BlockStreamlit())
+        import apps.api.main  # noqa: F401
+        print("api imported without streamlit")
+    """)
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=120,
+    )
+    assert proc.returncode == 0, (
+        "importing apps.api.main pulled in streamlit (or failed outright):\n"
+        f"{proc.stderr}"
+    )
+
+
 def test_library_code_does_not_load_a_dotenv_file():
     """The process that runs the platform gives it its settings. A library
     module that loads a `.env` when imported changes the environment of

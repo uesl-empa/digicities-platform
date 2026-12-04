@@ -70,6 +70,10 @@ def test_login_url_construction():
     assert "scope=openid email profile" in url
 
 
+def test_login_url_defaults_to_config_redirect():
+    assert "redirect_uri=https%3A//platform.example.com/" in build_login_url(CONFIG)
+
+
 def test_logout_url_construction():
     url = build_logout_url(CONFIG, "http://localhost:8501")
     assert url == (
@@ -94,6 +98,10 @@ def test_config_from_env(monkeypatch):
 # Payload decoding + expiry math
 # ---------------------------------------------------------------------------
 
+def test_decode_token_payload_roundtrip():
+    payload = {"sub": "u-1", "preferred_username": "james", "groups": ["ws-a"]}
+    assert decode_token_payload(make_jwt(payload)) == payload
+
 
 def test_expiry_math_uses_90_percent_threshold():
     issued = 1_000_000.0
@@ -117,6 +125,16 @@ def test_infinite_lifetime_never_expires():
 # ---------------------------------------------------------------------------
 # validate_token — local check: decodable payload + unexpired exp
 # ---------------------------------------------------------------------------
+
+def test_validate_token_accepts_unexpired():
+    payload = {"sub": "u-1", "exp": time.time() + 3600}
+    assert validate_token(make_jwt(payload))["sub"] == "u-1"
+
+
+def test_validate_token_rejects_expired():
+    token = make_jwt({"sub": "u-1", "exp": time.time() - 10})
+    with pytest.raises(TokenValidationError, match="expired"):
+        validate_token(token)
 
 
 def test_validate_token_accepts_missing_exp():
@@ -192,6 +210,16 @@ def test_exchange_code_raises_on_http_error(monkeypatch):
 # API dependency: OFF by default, one env var to enforce
 # ---------------------------------------------------------------------------
 
+def test_api_open_access_when_env_unset(api_client, monkeypatch):
+    monkeypatch.delenv("API_AUTH_ENABLED", raising=False)
+    assert api_client.get("/health").status_code == 200
+
+
+@pytest.mark.parametrize("falsy", ["", "0", "false", "off"])
+def test_api_open_access_on_falsy_values(api_client, monkeypatch, falsy):
+    monkeypatch.setenv("API_AUTH_ENABLED", falsy)
+    assert api_client.get("/health").status_code == 200
+
 
 def test_api_401_without_bearer_when_enabled(api_client, monkeypatch):
     monkeypatch.setenv("API_AUTH_ENABLED", "1")
@@ -220,3 +248,7 @@ def test_with_login_enforced_the_real_validator_decides_on_the_bearer_token(
         assert r.json()["status"] == "ok"      # an image also reports its agent commit
 
 
+def test_auth_dependency_is_appwide(api_client, monkeypatch):
+    """The dependency guards every route, not just /health."""
+    monkeypatch.setenv("API_AUTH_ENABLED", "1")
+    assert api_client.get("/api/workspaces").status_code == 401

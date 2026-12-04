@@ -85,6 +85,31 @@ def _no_auth_client(**kw):
     return UnifiedGraphDBClient(token="local", selected_repo="ws1", **kw)
 
 
+# ── constructor / auth-mode selection ────────────────────────────────────────
+def test_no_auth_mode_via_local_token():
+    client = _no_auth_client(base_url="http://ts:7200")
+    assert client.auth_mode == "no_auth"
+    assert client.access_token is None
+    assert client.repository == "ws1"
+    assert client.base_url == "http://ts:7200"
+    # no Authorization header on the session in no-auth mode
+    assert "Authorization" not in client.session.headers
+
+
+def test_no_auth_mode_empty_token_defaults_repo():
+    client = UnifiedGraphDBClient(token="", base_url="http://ts:7200")
+    assert client.auth_mode == "no_auth"
+    assert client.repository == "digicities"
+
+
+def test_token_mode_sets_bearer_header():
+    client = UnifiedGraphDBClient(token="abc123", selected_repo="ws1",
+                                  base_url="http://ts:7200")
+    assert client.auth_mode == "token"
+    assert client.access_token == "Bearer abc123"
+    assert client.session.headers["Authorization"] == "Bearer abc123"
+
+
 def test_credentials_mode_uses_graphdb_rest_login(monkeypatch):
     """Without KEYCLOAK_TOKEN_URL, credentials go to /rest/login/{user} and the
     Authorization response header becomes the token verbatim."""
@@ -158,6 +183,22 @@ def test_graph_store_url_strips_angle_brackets(backend_env):
                    + urllib.parse.quote("http://scenarios/demo", safe=""))
 
 
+# ── sparql_api_query: response parsing ───────────────────────────────────────
+def test_sparql_api_query_parses_df(backend_env, monkeypatch):
+    backend_env("fuseki")
+    client = _no_auth_client(base_url="http://ts:7200")
+    monkeypatch.setattr(
+        "backend.graphdb.client.requests.request",
+        lambda *a, **k: FakeResponse(200, json_data=SPARQL_JSON))
+
+    df = client.sparql_api_query("SELECT * WHERE { ?s ?p ?o }")
+    assert list(df.columns) == ["s", "n"]
+    assert df["s"].tolist() == ["http://x/a", "http://x/b"]
+    assert df["n"].tolist()[0] == "1"
+    import pandas as pd
+    assert pd.isna(df["n"].tolist()[1])  # unbound variable → missing, not a crash
+
+
 def test_sparql_api_query_dict_and_response_formats(backend_env, monkeypatch):
     backend_env("fuseki")
     client = _no_auth_client(base_url="http://ts:7200")
@@ -174,6 +215,24 @@ def test_sparql_api_query_dict_and_response_formats(backend_env, monkeypatch):
 
     as_resp = client.sparql_api_query("q", out_format="response")
     assert as_resp.status_code == 200
+
+
+def test_sparql_api_query_sends_infer_flag_and_auth_header(backend_env, monkeypatch):
+    backend_env("fuseki")
+    monkeypatch.setenv("GRAPHDB_URL", "http://ts:7200")
+    client = UnifiedGraphDBClient(token="tok", selected_repo="ws1",
+                                  base_url="http://ts:7200")
+    seen = {}
+
+    def fake_request(method, url, headers=None, **kw):
+        seen["method"], seen["url"], seen["headers"] = method, url, headers
+        return FakeResponse(200, json_data=SPARQL_JSON)
+
+    monkeypatch.setattr("backend.graphdb.client.requests.request", fake_request)
+    client.sparql_api_query("SELECT 1", infer=False)
+    assert seen["method"] == "GET"
+    assert seen["url"].endswith("&infer=False")
+    assert seen["headers"]["Authorization"] == "Bearer tok"
 
 
 def test_sparql_api_query_rejects_bad_out_format(backend_env):
@@ -254,6 +313,24 @@ def test_execute_query_returns_raw_bindings(backend_env, monkeypatch):
         lambda *a, **k: FakeResponse(200, json_data=SPARQL_JSON))
     bindings = client.execute_query("q")
     assert bindings == SPARQL_JSON["results"]["bindings"]
+
+
+# ── writes: sparql_update + upload_ttl ───────────────────────────────────────
+def test_sparql_update_posts_form_encoded_body(backend_env, monkeypatch):
+    """The update must travel in the request body (``update=<stmt>``) — the
+    URL-parameter form is silently ignored by Fuseki/GraphDB."""
+    backend_env("fuseki")
+    client = _no_auth_client(base_url="http://ts:7200")
+    seen = {}
+
+    def fake_post(url, headers=None, data=None, auth=None, **kw):
+        seen.update(url=url, data=data, auth=auth)
+        return FakeResponse(200)
+
+    monkeypatch.setattr("backend.graphdb.client.requests.post", fake_post)
+    client.sparql_update("INSERT DATA { <urn:a> <urn:b> <urn:c> }")
+    assert seen["url"] == "http://ts:7200/ws1/update"
+    assert seen["data"] == {"update": "INSERT DATA { <urn:a> <urn:b> <urn:c> }"}
 
 
 def test_upload_ttl_posts_turtle_to_named_graph(backend_env, monkeypatch):

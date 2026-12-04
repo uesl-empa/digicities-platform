@@ -128,6 +128,12 @@ def payload():
     return convert_scenario(_template(), _scenario_ttl())
 
 
+# ── header fields ────────────────────────────────────────────────────────────
+def test_service_name_and_description_pass_through(payload):
+    assert payload["service_name"] == "demo_service"
+    assert payload["description"] == "test description"
+
+
 def test_connection_block_is_stripped_from_payload(payload):
     """'connection' is registration metadata, never part of the payload."""
     assert "connection" not in payload
@@ -145,6 +151,12 @@ def test_root_component_resolves_as_array_with_uri_name(payload):
     assert isinstance(buildings, list) and len(buildings) == 1
     assert buildings[0]["uri"] == BLD_URI
     assert buildings[0]["name"] == "Building One"
+
+
+def test_scalar_attribute_resolves_to_typed_python_value(payload):
+    b = payload["scenario_data"]["building"][0]
+    assert b["floorArea"] == 420.5  # xsd:decimal → float
+    assert b["manufacturer"] == "ACME"  # string literal stays str
 
 
 def test_categorical_attribute_resolves_to_category_value(payload):
@@ -172,6 +184,34 @@ def test_child_link_resolves_linked_component(payload):
     assert isinstance(hps, list) and len(hps) == 1
     assert hps[0]["uri"] == HP_URI
     assert hps[0]["cop"] == 3.5
+
+
+def test_unlinked_component_of_right_type_is_excluded():
+    """A second HeatPump instance with no ComponentLink to the Building must
+    not appear in the CL.Building.HeatPump results."""
+    ttl = _scenario_ttl(extra_components=[_heat_pump(HP2_URI, "Unlinked HP")])
+    result = convert_scenario(_template(), ttl)
+    hps = result["scenario_data"]["building"][0]["heatPump"]
+    assert [hp["uri"] for hp in hps] == [HP_URI]
+
+
+def test_reverse_direction_link_also_resolves():
+    """Link direction is symmetric: HeatPump→Building resolves the same as
+    Building→HeatPump."""
+    draft = ScenarioDraft(
+        scenario_name="Convert Scenario", workspace_id=WS,
+        workspace_name="Convert Workspace",
+        required_attributes=REQUIRED,
+        components=[_building(), _heat_pump()],
+        links=[
+            {"source": "scenario", "target": BLD_URI,
+             "link_type": "scenario_automatic"},
+            {"source": HP_URI, "target": BLD_URI, "link_type": "serves"},
+        ],
+    )
+    result = convert_scenario(_template(), emitter.generate_full_ttl(draft))
+    hps = result["scenario_data"]["building"][0]["heatPump"]
+    assert [hp["uri"] for hp in hps] == [HP_URI]
 
 
 # ── cleaning and error behavior ──────────────────────────────────────────────
@@ -218,6 +258,32 @@ def test_cleaner_with_template_only_drops_the_reference_at_its_position():
     assert "height" not in m
     assert m["maker"] == "Acme.Industries"
     assert m["part"] == [{"size": 3.0}]
+
+
+def test_cleaner_needs_the_template():
+    from backend.api_submission.ttl_converter import clean_placeholder_values
+
+    # Without the template nothing tells a reference from data.
+    with pytest.raises(TypeError):
+        clean_placeholder_values({"a": "Machine.Height"})
+
+
+def test_cleaner_keeps_free_text_that_mentions_uri_or_label():
+    from backend.api_submission.ttl_converter import clean_placeholder_values
+
+    template = {"service_name": "svc", "scenario_data": {
+        "note": "See Building.URI and the Site.label column",
+        "machine": {"link": "CL.Scenario.Machine",
+                    "template": {"uri": "Machine.URI", "comment": "Machine.Comment"}}}}
+    raw = {"service_name": "svc", "scenario_data": {
+        "note": "See Building.URI and the Site.label column",
+        "machine": [{"uri": "urn:m1", "comment": "copied from old.URI field"},
+                    {"uri": "Machine.URI"}]}}
+    cleaned = clean_placeholder_values(raw, template)
+    assert cleaned["scenario_data"]["note"] == "See Building.URI and the Site.label column"
+    # the unresolved Machine.URI is removed; free text with ".URI" stays
+    assert cleaned["scenario_data"]["machine"] == [
+        {"uri": "urn:m1", "comment": "copied from old.URI field"}]
 
 
 def test_no_scenario_in_ttl_raises():
@@ -270,3 +336,45 @@ def test_generic_has_attribute_only_returns_the_named_attribute():
     assert "height" not in m1 and "height_ref" not in m1
 
 
+def test_untyped_attribute_node_is_not_guessed_from_its_uri_path():
+    """M2's Height node has no rdf:type, so nothing says it IS a Height. Its
+    IRI ends in /Height, which the converter used to take as the answer; the
+    value now stays unresolved instead of being read off the IRI."""
+    raw = convert_scenario(_GENERIC_TEMPLATE, _GENERIC_TTL, clean=False)
+    m2 = {m["uri"]: m for m in raw["scenario_data"]["machine"]}[f"{_GP}/Machine/M2"]
+    assert m2.get("height") in (None, "Machine.Height") and "power" not in m2
+
+
+def test_typed_attribute_resolves_by_class_not_by_predicate_name():
+    """The attribute is found because its node IS a Height (subclass of the
+    named class included), reached through an attribute edge whose name says
+    nothing (a typed predicate the old code would have had to spell)."""
+    ttl = _GENERIC_TTL.replace(
+        f"<{_GP}/Machine/M2/Height> qudt:value",
+        f"<{_GP}/Machine/M2/Height> a dici_onto:TowerHeight, dici_onto:PhysicalAttribute ;"
+        f" dici_onto:hasHistoricTimeSeriesReference \"h.csv\" ; qudt:value") + f"""
+dici_onto:TowerHeight <http://www.w3.org/2000/01/rdf-schema#subClassOf> dici_onto:Height .
+<{_GP}/Machine/M2> dici_onto:hasTowerAttribute <{_GP}/Machine/M2/Height> .
+"""
+    raw = convert_scenario(_GENERIC_TEMPLATE, ttl, clean=False)
+    m2 = {m["uri"]: m for m in raw["scenario_data"]["machine"]}[f"{_GP}/Machine/M2"]
+    assert m2["height"] == 7.0 and "power" not in m2
+    assert m2["height_ref"] == "h.csv"
+
+
+def test_nested_reference_request_is_met_by_a_subproperty():
+    """A template asking for the generic hasTimeSeriesReference gets the
+    live reference (a subproperty in the core), not a guess by name."""
+    ttl = _GENERIC_TTL.replace(
+        f"<{_GP}/Machine/M1/RatedPower> a dici_onto:RatedPower, dici_onto:PhysicalAttribute ;",
+        f"<{_GP}/Machine/M1/RatedPower> a dici_onto:RatedPower, dici_onto:PhysicalAttribute ;"
+        f" dici_onto:hasLiveTimeSeriesReference \"stream.power\" ;")
+    template = {"service_name": "svc", "scenario_data": {"machine": {
+        "uri": "Machine.URI", "ref": "Machine.RatedPower.hasTimeSeriesReference",
+        "typo": "Machine.RatedPower.LiveTimeSeriesReference"}}}
+    raw = convert_scenario(template, ttl, clean=False)
+    m1 = {m["uri"]: m for m in raw["scenario_data"]["machine"]}[f"{_GP}/Machine/M1"]
+    assert m1["ref"] == "stream.power"
+    # Not a core property: nothing is read for it (the old substring match
+    # answered it).
+    assert m1.get("typo") in (None, "Machine.RatedPower.LiveTimeSeriesReference")

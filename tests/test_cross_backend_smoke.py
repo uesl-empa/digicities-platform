@@ -81,6 +81,28 @@ def energy_sim_workspace_graph():
 # ---------------------------------------------------------------------------
 
 
+def test_components_query_natural_form(energy_sim_workspace_graph):
+    """`?inst a dici_onto:Component` should return at least the 4 buildings.
+
+    Without inference, this returns 0 — Buildings aren't typed as Components
+    in the asserted data. With RDFS closure, the subclass chain
+    Building → EnergyConsumer → Component is materialised and the natural
+    query works.
+    """
+    q = """
+    PREFIX dici_onto: <https://digicities.info/ontology#>
+    SELECT (COUNT(DISTINCT ?inst) AS ?n)
+    WHERE { ?inst a dici_onto:Component }
+    """
+    n = int(next(iter(energy_sim_workspace_graph.query(q))).n)
+    # >= 4 because RDFS-Plus closure may also lift superseding/linked instances
+    # into Component via owlrl's class-equivalence reasoning when the extension
+    # declares overlapping rdfs:range / rdfs:domain. The key invariant is that
+    # the 4 buildings MUST be there — over-classification is a soft warning,
+    # not a regression.
+    assert n >= 4, f"expected >= 4 Component instances (the 4 buildings), got {n}"
+
+
 def test_buildings_query_specific_form(energy_sim_workspace_graph):
     q = """
     PREFIX dici_onto: <https://digicities.info/ontology#>
@@ -169,6 +191,23 @@ def test_scenario_usedin_relations(energy_sim_workspace_graph):
     # The town-block scenario is the multi-building one.
     townblock = next((n for s, n in rows.items() if s.endswith("TownBlock")), None)
     assert townblock == 3, f"town-block scenario should anchor 3 buildings, got {townblock}"
+
+
+def test_supersedesattribute_layered_correctly(energy_sim_workspace_graph):
+    """The retrofit scenario supersedes the baseline HeatingSupply and DHWSupply
+    for its building — a categorical retrofit (e.g. AirHeated → ElectricallyHeated)
+    layered over the ingested value via supersedesAttribute."""
+    q = """
+    PREFIX dici_onto: <https://digicities.info/ontology#>
+    SELECT ?type WHERE {
+        ?mod dici_onto:supersedesAttribute ?orig ;
+             a ?type .
+        FILTER(?type IN (dici_onto:HeatingSupply, dici_onto:DHWSupply))
+    }
+    """
+    types = {str(r.type).split("#")[-1] for r in energy_sim_workspace_graph.query(q)}
+    assert {"HeatingSupply", "DHWSupply"}.issubset(types), \
+        f"retrofit should supersede HeatingSupply and DHWSupply, got {types}"
 
 
 # ---------------------------------------------------------------------------

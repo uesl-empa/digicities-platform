@@ -245,6 +245,24 @@ def test_scenario_delete_removes_file_even_without_graph(client, ws):
     assert client.delete(f"{B}/scenario", params={"name": "Doomed.ttl"}).status_code == 404
 
 
+def test_scenario_build_thin_substitutes_scenario_pseudo_source(client, ws):
+    """Auto scenario→component links use the pseudo-source 'scenario'; the
+    thin build must swap in the scenario IRI, never emit <scenario>."""
+    wt = "https://example.org/x/WindTurbine/WT1"
+    r = client.post(f"{B}/scenario/build", json={
+        "scenario_name": "Thin Auto",
+        "components": [{"uri": wt, "type": "WindTurbine", "label": "WT1"}],
+        "links": [{"source": "scenario", "target": wt, "link_type": "scenario_automatic"}],
+    })
+    assert r.status_code == 200
+    ttl = r.json()["ttl"]
+    assert "<scenario>" not in ttl
+    g = rdflib.Graph().parse(data=ttl, format="turtle")
+    dici = rdflib.Namespace("https://digicities.info/ontology#")
+    sources = list(g.objects(predicate=dici.hasInputEntity))
+    assert sources and str(sources[0]).endswith("/Thin_Auto")
+
+
 _SERVICE_YAML = """\
 service_name: demo_sim
 connection: {transport: http, url: http://x, method: POST}
@@ -322,6 +340,44 @@ def test_scenario_validate_flags_missing_and_previews_exclusion(client, ws):
     assert got["links"] == {"total": 3, "kept": 2, "dropped": 1}
 
 
+def test_scenario_validate_diagnoses_template_mismatch(client, ws):
+    """An attribute missing on EVERY component of a type is reported as a
+    template/replica mismatch, not left as per-instance noise."""
+    r = client.post(f"{B}/scenario/validate", json={
+        "required_attributes": {"RoadSegment": ["Capacity", "HourlyVehicleCount"]},
+        "components": [
+            {"uri": "https://x/RS/R1", "type": "RoadSegment", "label": "R1",
+             "attributes": {"Capacity": {"value": 100}}},
+            {"uri": "https://x/RS/R2", "type": "RoadSegment", "label": "R2",
+             "attributes": {"Capacity": {"value": 200}}},
+        ],
+    })
+    assert r.status_code == 200
+    got = r.json()
+    # Capacity present on both -> no diagnostic; HourlyVehicleCount on none -> flagged.
+    assert len(got["diagnostics"]) == 1
+    d = got["diagnostics"][0]
+    assert d["type"] == "RoadSegment" and d["attribute"] == "HourlyVehicleCount"
+    assert "mismatch" in d["note"]
+
+
+def test_scenario_validate_accepts_inline_requirements(client, ws):
+    """No service file needed — the caller may pass required_attributes
+    directly (a type with no requirements is compliant by definition)."""
+    r = client.post(f"{B}/scenario/validate", json={
+        "required_attributes": {"WindTurbine": ["HubHeight"]},
+        "components": [
+            {"uri": "https://x/WT1", "type": "WindTurbine", "label": "WT1"},
+            {"uri": "https://x/EDP1", "type": "EnergyDataPoint", "label": "E1"},
+        ],
+    })
+    assert r.status_code == 200
+    got = r.json()
+    by_uri = {c["uri"]: c for c in got["components"]}
+    assert by_uri["https://x/WT1"]["status"] == "missing_all"
+    assert by_uri["https://x/EDP1"]["status"] == "compliant"
+
+
 # ── service requirements ──────────────────────────────────────────────────────
 def test_service_requirements_ttl_survives_hostile_label(client, ws):
     """A quote/newline in a user label must be escaped, not break the Turtle."""
@@ -342,6 +398,31 @@ def test_service_requirements_ttl_survives_hostile_label(client, ws):
         rdflib.RDFS.label)]
     assert labels == ['the "flexible" one\nsecond line']
     assert (ws / "services" / "FlexService.ttl").exists()
+
+
+def test_service_template_yaml_nests_child_under_parent(client, ws):
+    spec = {
+        "service_name": "demo_service",
+        "description": "d",
+        "connection": {"url": "http://svc:9/run", "method": "POST"},
+        "entries": [
+            {"component_type": "Building", "attributes": ["label", "floorArea"]},
+            {"component_type": "HeatPump", "parent": "Building", "attributes": ["copCurve"]},
+        ],
+    }
+    r = client.post(f"{B}/service/template", json=spec)
+    assert r.status_code == 200, r.text
+    doc = yaml.safe_load(r.json()["yaml"])
+    assert doc["service_name"] == "demo_service"
+    assert doc["connection"]["url"] == "http://svc:9/run"
+    sd = doc["scenario_data"]
+    building = sd["building"]
+    assert building["name"] == "Building.label"
+    assert building["floorArea"] == "Building.floorArea"
+    child = building["heatPump"]
+    assert child["link"] == "CL.Building.HeatPump"
+    assert child["template"]["copCurve"] == "HeatPump.copCurve"
+    assert r.json()["saved"] == "DemoService.yaml"
 
 
 # ── replica ───────────────────────────────────────────────────────────────────
@@ -598,6 +679,23 @@ def _seed_template(ws, name="Svc.yaml", connection=None):
     (d / name).write_text(yaml.safe_dump(doc), encoding="utf-8")
 
 
+def test_submission_lists_templates_and_scenarios(client, ws):
+    _seed_template(ws, connection={"url": "${SVC_URL:-http://svc:9/run}", "method": "PUT"})
+    (ws / "scenarios").mkdir()
+    (ws / "scenarios" / "s1.ttl").write_text("# ttl", encoding="utf-8")
+
+    t = client.get(f"{B}/submission/templates").json()
+    assert len(t) == 1 and t[0]["file"] == "Svc.yaml" and t[0]["service_name"] == "Svc"
+    # ${VAR:-default} is expanded for display/back-compat fields...
+    assert t[0]["url"] == "http://svc:9/run" and t[0]["method"] == "PUT"
+    assert t[0]["transport"] == "http" and t[0]["endpoint"] == "http://svc:9/run"
+    # ...but the raw block is returned unexpanded for the connection editor.
+    assert t[0]["connection"]["url"] == "${SVC_URL:-http://svc:9/run}"
+    # Scenarios carry their builtForService tag (none here).
+    assert client.get(f"{B}/submission/scenarios").json() == [
+        {"file": "s1.ttl", "service": None}]
+
+
 def test_submission_connection_writeback(client, ws):
     """PUT /connection swaps the block, preserves everything else."""
     _seed_template(ws, connection={"url": "http://old:1/run"})
@@ -612,6 +710,19 @@ def test_submission_connection_writeback(client, ws):
     t = client.get(f"{B}/submission/templates").json()[0]
     assert t["transport"] == "redis"
     assert t["endpoint"] == "redis://h:6379/req.stream"
+
+
+def test_submission_connection_save_writes_the_transport_only(client, ws):
+    """A connection is how the service is called (transport, request/result
+    streams). The live streams the model reads are components' live time series
+    in the replica, never kept in the connection."""
+    _seed_template(ws, connection={"transport": "redis", "result_stream": "out"})
+    r = client.put(f"{B}/submission/connection", json={
+        "template_file": "Svc.yaml",
+        "connection": {"transport": "redis", "host": "h", "result_stream": "out2"}})
+    assert r.status_code == 200
+    doc = yaml.safe_load((ws / "services" / "Svc.yaml").read_text(encoding="utf-8"))
+    assert doc["connection"] == {"transport": "redis", "host": "h", "result_stream": "out2"}
 
 
 def test_submission_test_probe_degrades_cleanly(client, ws):
@@ -720,6 +831,26 @@ def test_payload_validation_walks_implicit_root_lists():
     assert not v.is_valid
 
 
+def test_submission_convert_returns_validation(client, ws):
+    """Convert now reports the P0 validation result alongside the payload."""
+    d = ws / "services"
+    d.mkdir(exist_ok=True)
+    (d / "Svc.yaml").write_text(yaml.safe_dump({
+        "service_name": "Svc",
+        "scenario_data": {"uri": "Scenario.URI", "ghost": "Phantom.Missing"},
+    }), encoding="utf-8")
+    client.post(f"{B}/scenario/build", json={
+        "scenario_name": "V", "components": [{"uri": "https://x/WT/W1", "type": "WT"}]})
+    r = client.post(f"{B}/submission/convert",
+                    json={"template_file": "Svc.yaml", "scenario_file": "V.ttl"})
+    assert r.status_code == 200
+    got = r.json()
+    assert got["payload"]["scenario_data"]["uri"].endswith("/V")
+    v = got["validation"]
+    # The unresolvable Phantom.Missing reference is reported by field path.
+    assert "scenario_data.ghost" in v["unresolved_fields"] + v["missing_fields"]
+
+
 def test_submission_submit_persists_result(client, ws):
     """Even a failed submission is recorded under results/<service>/ and
     readable through the results endpoints; traversal is rejected."""
@@ -761,6 +892,27 @@ def test_submission_scenarios_carry_service_tag(client, ws):
     assert {"file": "Untagged.ttl", "service": None} in got
 
 
+def test_submission_submit_stamps_service_name(client, ws):
+    """A payload's service_name is overwritten with the template's, so a
+    scenario converted under one name can't claim another service."""
+    _seed_template(ws, connection={"url": "http://localhost:59999/nope", "timeout": 2})
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Svc.yaml", "scenario_file": "s.ttl",
+        "payload": {"service_name": "SomethingElse",
+                    "scenario_data": {"building": [{"uri": "urn:b1"}]}}})
+    saved = r.json()["saved"]
+    content = client.get(f"{B}/submission/results/content", params={"file": saved}).json()
+    assert content["submitted_data"]["service_name"] == "Svc"
+
+
+def test_submission_submit_persist_opt_out(client, ws):
+    _seed_template(ws, connection={"url": "http://localhost:59999/nope", "timeout": 2})
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Svc.yaml", "payload": {"a": 1}, "persist": False})
+    assert "saved" not in r.json()
+    assert client.get(f"{B}/submission/results").json() == []
+
+
 @pytest.mark.parametrize("payload", [
     {},
     {"service_name": "Svc", "description": "d"},
@@ -777,6 +929,23 @@ def test_submission_submit_refuses_hollow_payloads(client, ws, payload):
     assert r.status_code == 422, r.text
     assert "force=true" in r.json()["detail"]
     assert client.get(f"{B}/submission/results").json() == []
+
+
+def test_submission_submit_force_sends_a_hollow_payload(client, ws):
+    _seed_template(ws, connection={"url": "http://localhost:59999/nope", "timeout": 2})
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Svc.yaml", "payload": {"scenario_data": {"building": []}},
+        "force": True, "persist": False})
+    assert r.status_code == 200 and r.json()["ok"] is False   # sent (and failed to connect)
+
+
+def test_submission_submit_accepts_partly_filled_payloads(client, ws):
+    """Only ALL-empty arrays are hollow: one populated component list is enough."""
+    _seed_template(ws, connection={"url": "http://localhost:59999/nope", "timeout": 2})
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Svc.yaml", "persist": False,
+        "payload": {"scenario_data": {"building": [], "site": [{"uri": "urn:s1"}]}}})
+    assert r.status_code == 200
 
 
 def _seed_orchard(ws):
@@ -803,6 +972,14 @@ def test_submission_submit_refuses_a_payload_the_check_finds_invalid(client, ws)
     assert r.status_code == 422, r.text
     assert "trees[2].height" in r.json()["detail"] and "force=true" in r.json()["detail"]
     assert client.get(f"{B}/submission/results").json() == []
+
+
+def test_submission_submit_sends_a_valid_payload_unmarked(client, ws):
+    _seed_orchard(ws)
+    r = client.post(f"{B}/submission/submit", json={
+        "template_file": "Orchard.yaml", "persist": False,
+        "payload": {"service_name": "Orchard", "scenario_data": {"trees": [{"uri": "urn:t1", "height": 4.5}]}}})
+    assert r.status_code == 200 and "validation" not in r.json()
 
 
 def test_submission_submit_force_sends_an_invalid_payload_and_says_so(client, ws):
@@ -842,6 +1019,40 @@ def test_submission_convert_404s(client, ws):
     assert r.status_code == 404
 
 
+def test_submission_submit_requires_connection_url(client, ws):
+    _seed_template(ws)  # no connection block
+    r = client.post(f"{B}/submission/submit",
+                    json={"template_file": "Svc.yaml", "payload": {}})
+    assert r.status_code == 400
+
+
+# ── workspaces ────────────────────────────────────────────────────────────────
+def test_list_workspaces_sorted_by_activity(client, ws, monkeypatch):
+    import apps.api.registry_cache as RC
+
+    other = types.SimpleNamespace(id="older", name="Older",
+                                  graphdb_repository="", description="")
+    monkeypatch.setattr(RC, "all_contexts", lambda: [other, _Ctx()])
+    (ws / "afile.txt").write_text("x", encoding="utf-8")  # activity in testws only
+
+    body = client.get("/api/workspaces").json()
+    assert [w["id"] for w in body] == ["testws", "older"]
+    assert body[0]["updated_at"] is not None
+    assert body[1]["updated_at"] is None
+
+
+def test_list_workspaces_no_params_is_a_plain_unpaginated_list(client, ws, monkeypatch):
+    """The sidebar workspace switcher (and anything else calling with no query params)
+    must keep getting every workspace as a plain array — pagination is opt-in."""
+    import apps.api.registry_cache as RC
+
+    fakes = [types.SimpleNamespace(id=f"w{i}", name=f"W{i}", graphdb_repository="", description="")
+             for i in range(5)]
+    monkeypatch.setattr(RC, "all_contexts", lambda: [_Ctx(), *fakes])
+    body = client.get("/api/workspaces").json()
+    assert isinstance(body, list) and len(body) == 6
+
+
 def test_list_workspaces_paginates_when_asked(client, ws, monkeypatch):
     import apps.api.registry_cache as RC
 
@@ -870,6 +1081,18 @@ def test_list_workspaces_sort_by_name(client, ws, monkeypatch):
     monkeypatch.setattr(RC, "all_contexts", lambda: fakes)
     body = client.get("/api/workspaces?sort=name").json()
     assert [w["id"] for w in body] == ["a", "b"]
+
+
+def test_workspace_info_exposes_metadata_and_stamp(client, ws):
+    meta = ws / "workspace_meta"
+    meta.mkdir()
+    (meta / "metadata.json").write_text(
+        json.dumps({"type": "District", "location": "Zurich"}), encoding="utf-8")
+    body = client.get(f"{B}/info").json()
+    assert body["type"] == "District"
+    assert body["location"] == "Zurich"
+    assert body["repository"] == "testws"
+    assert body["updated_at"] is not None
 
 
 def test_create_workspace_validates_and_echoes(client, monkeypatch):
@@ -1097,6 +1320,24 @@ def test_agent_session_lifecycle(client, agent_env):
     assert client.get(f"{B}/agent/chats").json()[0]["id"] == "chat-1"
 
 
+def test_agent_commands_for_the_current_step(client, agent_env):
+    """The React chat's command list: the agent registry's commands for the step
+    the conversation is in, with slot choices."""
+    sid = _start_session(client)
+    body = client.get(f"{B}/agent/commands", params={"session_id": sid}).json()
+    assert body["stage"] == "built"
+    cmd = body["commands"][0]
+    assert cmd["area"] == "Replica" and cmd["form"] == "set link {A}→{B} to {predicate}"
+    assert cmd["when_to_use"] and cmd["example_result"] and cmd["slots"][0]["help"]
+    assert cmd["slots"][0]["choices"][0] == {"value": "hasLocation", "label": "hasLocation"}
+    assert client.get(f"{B}/agent/commands", params={"session_id": "nope"}).status_code == 404
+
+
+def test_agent_unknown_session_404(client, agent_env):
+    r = client.post(f"{B}/agent/message", json={"session_id": "nope", "text": "x"})
+    assert r.status_code == 404
+
+
 def test_agent_session_scoped_to_its_own_workspace(client, agent_env):
     """A session created for one workspace must not be usable through another
     workspace's URL — get_ctx only proves the caller may see the workspace NAMED IN
@@ -1130,6 +1371,44 @@ def test_agent_stream_emits_tokens_then_result_then_done(client, agent_env):
               if line.startswith("event: ")]
     assert events[:2] == ["token", "token"]
     assert events[-2:] == ["result", "done"]
+
+
+def test_agent_upload_does_not_freeze_the_api(client, agent_env):
+    """The upload's proposal (the model maps the folder, the harvest reads it)
+    runs for minutes. Run on the event loop, it froze EVERY request: the health
+    probe timed out, Kubernetes killed the container, and every chat session in
+    memory was lost ("Stream error — is the API running?" until the module was
+    reopened). Live 2026-10-02. The API must keep answering while it runs."""
+    import threading
+    import time
+
+    sid = _start_session(client)
+    sess = _FakeAgentSession.instances[-1]
+    started, release = threading.Event(), threading.Event()
+
+    def slow_propose(folder):
+        started.set()
+        release.wait(5)
+        return {"messages": [], "stage": "gates", "error": None}
+
+    sess.propose = slow_propose
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("r", client.post(
+        f"{B}/agent/upload", data={"session_id": sid},
+        files={"file": ("guide.txt", b"description: x", "text/plain")})))
+    t.start()
+    try:
+        assert started.wait(5), "the upload never reached the proposal"
+        t0 = time.monotonic()
+        health = client.get("/health")
+        took = time.monotonic() - t0
+        still_running = not release.is_set()
+    finally:
+        release.set()
+        t.join(10)
+    assert health.status_code == 200
+    assert still_running and took < 2, f"/health waited {took:.1f}s for the upload"
+    assert out["r"].status_code == 200
 
 
 def test_no_route_runs_on_the_event_loop(api_app):
@@ -1169,6 +1448,23 @@ def test_upload_can_defer_the_mapping_to_a_stream(client, agent_env):
     assert client.get(f"{B}/agent/propose/stream", params={"session_id": sid}).status_code == 409
 
 
+def test_agent_upload_rejects_empty_filename(client, agent_env):
+    sid = _start_session(client)
+    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
+                    files={"file": ("", b"data", "application/octet-stream")})
+    assert r.status_code in (400, 422)                 # no usable filename
+
+
+def test_an_upload_is_handed_to_the_session_and_its_folder_is_mapped(client, agent_env):
+    sid = _start_session(client)
+    r = client.post(f"{B}/agent/upload", data={"session_id": sid},
+                    files={"file": ("proj.zip", b"any bytes", "application/zip")})
+    assert r.status_code == 200, r.text
+    sess = agent_env._SESSIONS[sid]
+    assert sess.uploads == ["proj.zip"]
+    assert Path(sess.proposed) == Path("/the/working/folder")
+
+
 def test_an_upload_the_session_refuses_is_a_400_with_its_reason(client, agent_env):
     sid = _start_session(client)
     r = client.post(f"{B}/agent/upload", data={"session_id": sid},
@@ -1176,6 +1472,18 @@ def test_an_upload_the_session_refuses_is_a_400_with_its_reason(client, agent_en
     assert r.status_code == 400
     assert "escapes" in r.json()["detail"]
     assert agent_env._SESSIONS[sid].proposed is None
+
+
+def test_agent_stream_post_body_variant(client, agent_env):
+    """Long messages ride in the POST body, not the query string (issue #14)."""
+    sid = _start_session(client)
+    r = client.post(f"{B}/agent/message/stream",
+                    json={"session_id": sid, "text": "hi " * 2000})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    events = [line.split(": ", 1)[1] for line in r.text.splitlines()
+              if line.startswith("event: ")]
+    assert events[-2:] == ["result", "done"]
 
 
 def test_agent_session_store_evicts_oldest(client, agent_env, monkeypatch):
@@ -1195,6 +1503,45 @@ def test_agent_session_store_evicts_oldest(client, agent_env, monkeypatch):
     assert len(disposed) == 1
     r = client.post(f"{B}/agent/message", json={"session_id": s2, "text": "x"})
     assert r.status_code == 404
+
+
+# ── workspace delete ──────────────────────────────────────────────────────────
+def test_delete_workspace_wraps_backend_and_reports(client, ws, monkeypatch):
+    import apps.api.main as m
+
+    calls = {}
+
+    def fake_delete(ws_id, *, drop_dataset=True, ctx=None):
+        calls["ws_id"] = ws_id
+        calls["drop_dataset"] = drop_dataset
+        return {"files_removed": True, "dataset_dropped": drop_dataset,
+                "registry_entry_removed": False}
+
+    monkeypatch.setattr("backend.workspace.delete_workspace", fake_delete)
+    r = client.delete(f"{B}")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["workspace"] == "testws"
+    assert body["files_removed"] is True
+    assert calls == {"ws_id": "testws", "drop_dataset": True}
+
+    r = client.delete(f"{B}", params={"drop_dataset": "false"})
+    assert r.status_code == 200
+    assert calls["drop_dataset"] is False
+
+
+def test_delete_workspace_drops_it_from_the_listing_cache(client, ws, monkeypatch):
+    """The listing and lookups read the API's cache; a delete must update it
+    at once (create already refreshes it), not at the next background refresh."""
+    import apps.api.registry_cache as RC
+    monkeypatch.setattr("backend.workspace.delete_workspace",
+                        lambda ws_id, *, drop_dataset=True, ctx=None: {
+                            "files_removed": True, "dataset_dropped": True,
+                            "registry_entry_removed": False})
+    forgotten = []
+    monkeypatch.setattr(RC, "forget", forgotten.append)
+    assert client.delete(f"{B}").status_code == 200
+    assert forgotten == ["testws"]
 
 
 def test_delete_workspace_protected_demo_is_403(client, ws, monkeypatch):
@@ -1217,6 +1564,31 @@ def test_delete_workspace_stuck_files_is_409(client, ws, monkeypatch):
     r = client.delete(f"{B}")
     assert r.status_code == 409
     assert "another program" in r.json()["detail"]
+
+
+def test_workspace_summaries_carry_created_date_and_protection(client, ws, api_app, monkeypatch):
+    import apps.api.registry_cache as RC
+    from apps.api.deps import get_ctx
+
+    meta = ws / "workspace_meta"
+    meta.mkdir()
+    (meta / "metadata.json").write_text(
+        json.dumps({"created_date": "2026-08-21"}), encoding="utf-8")
+
+    demo = types.SimpleNamespace(id="energy-simulation", name="Demo",
+                                 graphdb_repository="", description="")
+    # the fixture's ctx carries the storage read_workspace_metadata reads through
+    ctx = api_app.dependency_overrides[get_ctx]()
+    monkeypatch.setattr(RC, "all_contexts", lambda: [demo, ctx])
+
+    by_id = {w["id"]: w for w in client.get("/api/workspaces").json()}
+    assert by_id["testws"]["created_date"] == "2026-08-21"
+    assert by_id["testws"]["protected"] is False
+    assert by_id["energy-simulation"]["protected"] is True
+
+    one = client.get(f"{B}").json()
+    assert one["created_date"] == "2026-08-21"
+    assert one["updated_at"] is not None
 
 
 def _thin_scenario(ws, wt):
@@ -1248,6 +1620,43 @@ def test_scenario_draft_says_when_the_graph_cannot_type(client, ws, monkeypatch)
     # Untyped, never "WindTurbine" read off the IRI path, and said so.
     assert d["components"][0]["type"] is None
     assert any("ConnectionError" in w for w in d["warnings"])
+
+
+def test_submission_convert_uses_the_workspace_schema(client, ws, monkeypatch):
+    """The template names the superclass (CL.Scenario.Turbine); only the
+    workspace extension says a WindTurbine IS a Turbine. Convert must read the
+    extension, or the block comes back empty."""
+    import apps.api.submission as sub
+    monkeypatch.setattr(sub, "graph_client", lambda ctx: None)
+    wt = "https://x/proj/testws/WindTurbine/W1"
+    (ws / "ingestion" / "output").mkdir(parents=True)
+    (ws / "ingestion" / "output" / "replica.ttl").write_text(f"""
+@prefix dici_onto: <https://digicities.info/ontology#> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+<{wt}> a dici_onto:WindTurbine ; dici_onto:hasAttribute <{wt}/HubHeight> .
+<{wt}/HubHeight> a dici_onto:HubHeight, dici_onto:PhysicalAttribute ; qudt:value 99.5 .
+""", encoding="utf-8")
+    (ws / "ontology" / "extensions").mkdir(parents=True)
+    (ws / "ontology" / "extensions" / "testws.ttl").write_text("""
+@prefix dici_onto: <https://digicities.info/ontology#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+dici_onto:WindTurbine rdfs:subClassOf dici_onto:Turbine .
+dici_onto:HubHeight rdfs:subClassOf dici_onto:TurbineAttribute .
+""", encoding="utf-8")
+    (ws / "services").mkdir(exist_ok=True)
+    (ws / "services" / "T.yaml").write_text(yaml.safe_dump({
+        "service_name": "T",
+        "scenario_data": {"turbines": {"link": "CL.Scenario.Turbine",
+                                       "template": {"hub": "Turbine.HubHeight"}}},
+    }), encoding="utf-8")
+    from backend.scenario_builder import build_scenario_ttl, scenario_uri_for
+    sc = scenario_uri_for(_Ctx.id, "S")
+    (ws / "scenarios").mkdir(exist_ok=True)
+    (ws / "scenarios" / "S.ttl").write_text(
+        build_scenario_ttl("S", _Ctx.id, [wt], [(sc, wt)], scenario_uri=sc), encoding="utf-8")
+    got = client.post(f"{B}/submission/convert",
+                      json={"template_file": "T.yaml", "scenario_file": "S.ttl"}).json()
+    assert got["payload"]["scenario_data"]["turbines"] == [{"hub": 99.5}]
 
 
 def test_submission_convert_says_when_the_extension_is_unreadable(client, ws, monkeypatch):
@@ -1354,3 +1763,14 @@ def test_a_template_refuses_a_result_for_a_component_it_does_not_read(client, ws
     assert r.status_code == 400 and "`Ferry` is not an input" in r.json()["detail"]
 
 
+def test_a_template_without_outputs_is_as_it_was(client, ws):
+    r = client.post(f"{B}/service/template", json=_OUTPUTS_SPEC)
+    assert "outputs" not in yaml.safe_load(r.json()["yaml"])
+
+
+def test_the_service_description_records_what_comes_back(client, ws):
+    r = client.post(f"{B}/service/requirements", json={
+        "service_name": "Harbour Planner", "requirements": [{"component": "Kiosk", "attributes": ["Floors"]}],
+        "outputs": [{"component": "Kiosk", "stream": "plans", "attributes": {"RoofLoad": "Kiosk.RoofLoad"}}]})
+    assert r.status_code == 200, r.text
+    assert "providesOutputEntity" in r.json()["ttl"] and '"plans"' in r.json()["ttl"]

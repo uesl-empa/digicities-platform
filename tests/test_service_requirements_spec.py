@@ -93,6 +93,49 @@ def _wind():
     return _example("WindForecast")
 
 
+def test_blocks_are_lists_and_links_are_followed_both_ways():
+    payload = convert_scenario(_wind(), SCENARIO)
+    data = payload["scenario_data"]
+    assert data["uri"] == f"{P}/scn" and data["label"] == "Baseline"
+    park = data["windPark"]
+    assert isinstance(park, list) and len(park) == 1
+    park = park[0]
+    assert park["name"] == "WindparkAlkmaar" and park["Roughness"] == 0.1
+    # T1 is linked park -> turbine, T2 turbine -> park: both are found (section 5.2)
+    assert [t["uri"] for t in park["windTurbine"]] == [f"{P}/WindTurbine/T1", f"{P}/WindTurbine/T2"]
+    # a missing value leaves the field out (section 9)
+    assert park["windTurbine"][0]["HubHeight"] == 80.0 and "HubHeight" not in park["windTurbine"][1]
+
+
+def test_the_stream_is_the_live_reference_of_the_weather_component():
+    park = convert_scenario(_wind(), SCENARIO)["scenario_data"]["windPark"][0]
+    assert park["weather"] == [{"uri": f"{P}/Weather/W",
+                                "WindspeedForecast_live": "weather.forecasts.openmeteo.Alkmaar"}]
+
+
+def test_connection_and_control_lists_never_reach_the_payload():
+    template = dict(_wind(), optional_attributes=["WindTurbine.HubHeight"],
+                    derived_attributes=["WindPark.RoughnessMean"],
+                    required_attributes=["Roughness"])
+    for clean in (True, False):
+        payload = convert_scenario(template, SCENARIO, clean=clean)
+        assert "connection" not in payload                               # section 7
+        assert payload["service_name"] == "WindForecast"                 # section 9
+        for key in ("optional_attributes", "derived_attributes", "required_attributes"):
+            assert key not in payload                                    # issue 3, fixed
+
+
+def test_nested_paths_read_one_time_series_property_only():
+    template = _wind()
+    weather = template["scenario_data"]["windPark"]["weather"]["template"]
+    weather["Extra"] = "Weather.WindspeedForecast.hasLiveTimeSeriesReference.foo.bar"
+    weather["Generic"] = "Weather.WindspeedForecast.hasTimeSeriesReference"
+    weather["NotSeries"] = "Weather.WindspeedForecast.hasUnitLabel"
+    got = convert_scenario(template, SCENARIO)["scenario_data"]["windPark"][0]["weather"][0]
+    assert got["Extra"] == got["Generic"] == "weather.forecasts.openmeteo.Alkmaar"  # 4.4, issue 4
+    assert "NotSeries" not in got
+
+
 # The values the small scenario does not have (T2 has no hub height, no turbine
 # has a rotor diameter or power curve).
 _TURBINE_GAPS = ["WindTurbine.HubHeight", "WindTurbine.RotorDiameter", "WindTurbine.PowerCurve"]
@@ -119,6 +162,18 @@ def test_validation_guarantees_and_gaps():
     # a nested property that is no time series reference resolves to nothing
     # (issue 4), so the required field is reported as missing
     assert not report.is_valid and any("RoughnessUnit" in e for e in report.errors)
+
+
+def test_a_root_block_with_no_linked_instance_yields_no_list():
+    template = {"service_name": "S", "scenario_data": {
+        "uri": "Scenario.URI", "site": {"name": "Site.label", "uri": "Site.URI"}}}
+    payload = convert_scenario(template, SCENARIO)
+    assert "site" not in payload["scenario_data"]
+
+
+def test_optional_and_derived_leave_the_completeness_gate():
+    required = parse_service_requirements(_example("OrchardYield"))["requirements_by_class"]
+    assert set(required["Tree"]) == {"URI", "label"}
 
 
 def test_a_redis_contract_without_request_stream_cannot_start_a_run():

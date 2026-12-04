@@ -98,3 +98,28 @@ def test_materialize_collection_error_maps_to_422(client, monkeypatch):
     assert "nothing to aggregate" in r.json()["detail"]
 
 
+def test_delete_resolves_name(client, monkeypatch):
+    deleted = {}
+    monkeypatch.setattr(api_collections, "list_collections", lambda c: LISTING)
+    monkeypatch.setattr(api_collections, "delete_collection",
+                        lambda c, iri, ws: deleted.update(iri=iri, ws=ws))
+    r = client.delete("/api/workspaces/demo/collections/FloorAreaSet")
+    assert r.status_code == 200
+    assert deleted["iri"] == COLL
+    # The workspace comes from the request, never parsed out of the IRI.
+    assert deleted["ws"] == "demo"
+
+
+def test_options_shape(client, monkeypatch):
+    monkeypatch.setattr(api_collections, "workspace_attribute_types",
+                        lambda c: pd.DataFrame([{"attrType": "x", "label": None,
+                                                 "instanceCount": "3"}]))
+    monkeypatch.setattr(api_collections, "workspace_component_types",
+                        lambda c: pd.DataFrame())
+    monkeypatch.setattr(api_collections, "workspace_datasets",
+                        lambda c: pd.DataFrame())
+    r = client.get("/api/workspaces/demo/collections/options")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["attribute_types"][0]["attrType"] == "x"
+    assert body["component_types"] == [] and body["datasets"] == []
