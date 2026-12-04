@@ -217,6 +217,6 @@ def test_with_login_enforced_the_real_validator_decides_on_the_bearer_token(
     r = api_client.get("/health", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == status
     if status == 200:
-        assert r.json() == {"status": "ok"}
+        assert r.json()["status"] == "ok"      # an image also reports its agent commit
 
 
