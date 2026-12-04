@@ -107,6 +107,51 @@ def _own_overrides(scn: Graph, suri: URIRef) -> Dict[URIRef, URIRef]:
     return own
 
 
+def scenario_structure(scn: Graph, suri: URIRef) -> tuple:
+    """``(reached, links)``: the nodes a scenario reaches (itself, its
+    components, its ComponentLinks' ends) and its ComponentLinks."""
+    DICI = _DICI
+    USED, CL = DICI.usedInScenario, DICI.ComponentLink
+    # Reach the scenario's components + links. Prefer STRICT usedInScenario
+    # scoping: the Scenario Builder tags a scenario's own links and components
+    # with usedInScenario <suri>. Scoping by that tag is essential when many
+    # scenarios live in the same <scenarios> graph and SHARE a component (e.g. a
+    # common Location) — a chain walk would otherwise pull in every other
+    # scenario that touches the shared node, producing a multi-scenario soup.
+    tagged_nodes = set(scn.subjects(USED, suri))
+    tagged_links = {ln for ln in scn.subjects(RDF.type, CL) if (ln, USED, suri) in scn}
+
+    links: Set = set()
+    if tagged_links or tagged_nodes:
+        links = set(tagged_links)
+        reached = {suri} | tagged_nodes
+        for ln in links:
+            reached |= set(scn.objects(ln, DICI.hasInputEntity))
+            reached |= set(scn.objects(ln, DICI.linksInputyEntityTo))
+    else:
+        # Fallback for a self-contained scenario with no usedInScenario tags:
+        # follow the ComponentLink chain FORWARD from the scenario (source in
+        # reached), and never traverse into another Scenario node.
+        reached = {suri}
+        changed = True
+        while changed:
+            changed = False
+            for ln in scn.subjects(RDF.type, CL):
+                ie = set(scn.objects(ln, DICI.hasInputEntity))
+                to = set(scn.objects(ln, DICI.linksInputyEntityTo))
+                if ln in reached or (ie & reached):
+                    if ln not in links:
+                        links.add(ln)
+                        changed = True
+                    for n in {ln} | ie | to:
+                        if n != suri and (n, RDF.type, DICI.Scenario) in scn:
+                            continue  # don't cross into another scenario
+                        if n not in reached:
+                            reached.add(n)
+                            changed = True
+    return reached, links
+
+
 def list_scenarios(client) -> pd.DataFrame:
     """List every scenario in the workspace's scenarios graph.
 
@@ -174,43 +219,7 @@ def materialize_scenario_graphs(scenario_graph: Graph, replica_graph: Graph,
     for p, o in scenario_triples:
         out.add((suri, p, o))
 
-    # Reach the scenario's components + links. Prefer STRICT usedInScenario
-    # scoping: the Scenario Builder tags a scenario's own links and components
-    # with usedInScenario <suri>. Scoping by that tag is essential when many
-    # scenarios live in the same <scenarios> graph and SHARE a component (e.g. a
-    # common Location) — a chain walk would otherwise pull in every other
-    # scenario that touches the shared node, producing a multi-scenario soup.
-    tagged_nodes = set(scn.subjects(USED, suri))
-    tagged_links = {ln for ln in scn.subjects(RDF.type, CL) if (ln, USED, suri) in scn}
-
-    links: Set = set()
-    if tagged_links or tagged_nodes:
-        links = set(tagged_links)
-        reached = {suri} | tagged_nodes
-        for ln in links:
-            reached |= set(scn.objects(ln, DICI.hasInputEntity))
-            reached |= set(scn.objects(ln, DICI.linksInputyEntityTo))
-    else:
-        # Fallback for a self-contained scenario with no usedInScenario tags:
-        # follow the ComponentLink chain FORWARD from the scenario (source in
-        # reached), and never traverse into another Scenario node.
-        reached = {suri}
-        changed = True
-        while changed:
-            changed = False
-            for ln in scn.subjects(RDF.type, CL):
-                ie = set(scn.objects(ln, DICI.hasInputEntity))
-                to = set(scn.objects(ln, DICI.linksInputyEntityTo))
-                if ln in reached or (ie & reached):
-                    if ln not in links:
-                        links.add(ln)
-                        changed = True
-                    for n in {ln} | ie | to:
-                        if n != suri and (n, RDF.type, DICI.Scenario) in scn:
-                            continue  # don't cross into another scenario
-                        if n not in reached:
-                            reached.add(n)
-                            changed = True
+    reached, links = scenario_structure(scn, suri)
 
     # ComponentLinks: emit from the scenario graph (its structure).
     for ln in links:

@@ -46,12 +46,12 @@ def remove_scenario_from_graph(client, scenario_uri: str,
                                graph_name: Optional[str] = None) -> None:
     """Remove one scenario's triples from the ``<scenarios>`` named graph.
 
-    The graph accumulates every pushed scenario, so removal must be scoped to
-    exactly what this scenario's TTL added: everything marked
-    ``usedInScenario <scenario>`` (component re-declarations + ComponentLink
-    nodes) and the scenario node itself. Other scenarios' triples — including
-    a shared component's marks for them — are untouched. Raises on transport
-    failure (callers treat cleanup as best-effort)."""
+    The graph holds every pushed scenario, and scenarios share components. So
+    three things go: every node marked ``usedInScenario`` for this scenario
+    and for no other (its ComponentLinks, its overrides), this scenario's mark
+    on the nodes it shares, and the scenario node itself. A shared component
+    keeps its marks for the other scenarios and what they state about it.
+    Raises on transport failure (callers treat cleanup as best-effort)."""
     import re
 
     from backend.graphdb.graphs import SCENARIOS_GRAPH
@@ -64,7 +64,11 @@ def remove_scenario_from_graph(client, scenario_uri: str,
     statement = f"""
 PREFIX dici_onto: <https://digicities.info/ontology#>
 DELETE {{ GRAPH <{graph}> {{ ?s ?p ?o }} }}
-WHERE  {{ GRAPH <{graph}> {{ ?s dici_onto:usedInScenario <{scenario_uri}> . ?s ?p ?o }} }};
+WHERE  {{ GRAPH <{graph}> {{
+  ?s dici_onto:usedInScenario <{scenario_uri}> . ?s ?p ?o .
+  FILTER NOT EXISTS {{ ?s dici_onto:usedInScenario ?other . FILTER(?other != <{scenario_uri}>) }}
+}} }};
+DELETE WHERE {{ GRAPH <{graph}> {{ ?s dici_onto:usedInScenario <{scenario_uri}> }} }};
 DELETE WHERE {{ GRAPH <{graph}> {{ <{scenario_uri}> ?p ?o }} }}
 """
     client.sparql_update(statement)

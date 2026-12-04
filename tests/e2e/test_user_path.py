@@ -133,6 +133,54 @@ def test_a_converted_scenario_reaches_the_service_and_its_result_is_kept(client,
     assert results, "the result of the run is not listed"
 
 
+def test_a_variant_overrides_values_and_the_payload_carries_them(client, stack):
+    """A scenario based on a saved one: its overrides reach the payload, what
+    it does not override is inherited, and the scenario it is based on is
+    left as it was. Deleting it leaves the graph as it was before, the other
+    scenarios' marks on the components they share included."""
+    graph_before = stack.triplestore.graph_sizes(WS_ID)
+    building = "https://digicities.info/proj/energy-simulation/Building/MFH_1"
+
+    def payload(scenario: str) -> str:
+        r = client.post(f"{B}/submission/convert",
+                        json={"template_file": TEMPLATE, "scenario_file": scenario})
+        assert r.status_code == 200, r.text
+        assert not r.json()["validation"].get("errors"), r.json()["validation"]["errors"]
+        return r.json()["payload"]["scenario_data"]["location"][0]["buildings"][0]
+
+    before = payload(SCENARIOS[0])
+    assert (before["GroundFloorArea"], before["HeatingSupply"]) == (284.0, "GasHeated")
+    spec = {"scenario_name": "E2E variant", "based_on": SCENARIOS[0],
+            "overrides": [
+                {"component": building, "attribute": "GroundFloorArea", "value": 987.5},
+                {"component": building, "attribute": "HeatingSupply", "value": "AirHeated"}]}
+    r = client.post(f"{B}/scenario/variant", json=spec)
+    assert r.status_code == 200, r.text
+    made = r.json()
+    try:
+        assert made["pushed"], made.get("push_error")
+        assert made["saved"] == "E2E_variant.ttl"
+        assert [c["value"] for c in made["changes"]] == ["987.5", "AirHeated"]
+        assert made["changes"][1]["was"] == "GasHeated"
+        assert made["saved"] in client.get(f"{B}/scenario/list").json()
+
+        # The two overrides, and everything else as in the scenario it is based on.
+        assert payload(made["saved"]) == dict(before, GroundFloorArea=987.5,
+                                              HeatingSupply="AirHeated")
+        assert payload(SCENARIOS[0]) == before
+
+        # The same name again, and a value the attribute cannot hold, write nothing.
+        assert client.post(f"{B}/scenario/variant", json=spec).status_code == 400
+        bad = dict(spec, scenario_name="E2E bad", overrides=[
+            {"component": building, "attribute": "GroundFloorArea", "value": "large"}])
+        r = client.post(f"{B}/scenario/variant", json=bad)
+        assert r.status_code == 400 and "holds a number" in r.json()["detail"]
+        assert "E2E_bad.ttl" not in client.get(f"{B}/scenario/list").json()
+    finally:
+        assert client.delete(f"{B}/scenario", params={"name": made["saved"]}).status_code == 200
+    assert stack.triplestore.graph_sizes(WS_ID) == graph_before
+
+
 # ── E6: reloading the graph loses nothing ────────────────────────────────────
 def test_reloading_the_graph_keeps_chats_scenarios_and_collections(client, stack):
     session_id = _new_chat(client)

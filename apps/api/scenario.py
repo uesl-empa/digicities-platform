@@ -221,6 +221,56 @@ def push(req: PushReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, An
     return {"ok": ok, "status_code": status, "name": req.name}
 
 
+class Override(BaseModel):
+    # The attribute's IRI; or, with ``component``, the attribute's class name.
+    attribute: str
+    value: Any = None
+    component: str | None = None
+
+
+class VariantSpec(BaseModel):
+    scenario_name: str
+    based_on: str                      # the saved scenario's file name
+    overrides: list[Override] = []
+    description: str | None = None
+    assumption: str | None = None      # why the values differ, in words
+    save: bool = True
+
+
+@router.post("/variant")
+def variant(spec: VariantSpec, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
+    """A scenario based on a saved one, with some attribute values overridden.
+
+    The new scenario keeps the structure of the one it is based on and
+    inherits every value it does not override (also the overrides of the
+    scenarios that one is based on). A value is given in the attribute's own
+    unit. Nothing is written when an override cannot be applied as asked: the
+    400 says which one and why."""
+    from backend.graphdb.queries.scenarios import ScenarioMaterializationError
+    from backend.scenario_builder.publish import push_scenario_to_graph
+    from backend.scenario_builder.variant import VariantError, write_variant
+
+    try:
+        out = write_variant(
+            ws_storage(ctx), spec.based_on, spec.scenario_name, ctx.id,
+            [o.model_dump() for o in spec.overrides],
+            filename=f"{_safe(spec.scenario_name)}.ttl",
+            description=spec.description, assumption=spec.assumption, save=spec.save)
+    except ScenarioMaterializationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except VariantError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # The file is the scenario; the graph copy is for the explorers and the agent.
+    out["pushed"] = False
+    if spec.save:
+        try:
+            out["pushed"] = bool(push_scenario_to_graph(graph_client(ctx), out["ttl"])[0])
+        except Exception as exc:  # debt-ok: the file is saved; the graph copy is reported
+            out["push_error"] = f"{type(exc).__name__}: {exc}"
+    out["chars"] = len(out["ttl"])
+    return out
+
+
 @router.delete("")
 def delete_scenario(name: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
     """Delete a saved scenario: the scenarios/ file, plus a best-effort

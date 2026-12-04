@@ -735,6 +735,33 @@
         "title": "ModelBody",
         "type": "object"
       },
+      "Override": {
+        "properties": {
+          "attribute": {
+            "title": "Attribute",
+            "type": "string"
+          },
+          "component": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Component"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "attribute"
+        ],
+        "title": "Override",
+        "type": "object"
+      },
       "ParseReq": {
         "properties": {
           "file": {
@@ -1556,6 +1583,59 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VariantSpec": {
+        "properties": {
+          "assumption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assumption"
+          },
+          "based_on": {
+            "title": "Based On",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "overrides": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Override"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
+          "save": {
+            "default": true,
+            "title": "Save",
+            "type": "boolean"
+          },
+          "scenario_name": {
+            "title": "Scenario Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario_name",
+          "based_on"
+        ],
+        "title": "VariantSpec",
         "type": "object"
       },
       "WorkspaceListPage": {
@@ -6977,6 +7057,63 @@
           }
         },
         "summary": "Validate",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/scenario/variant": {
+      "post": {
+        "description": "A scenario based on a saved one, with some attribute values overridden.\n\nThe new scenario keeps the structure of the one it is based on and\ninherits every value it does not override (also the overrides of the\nscenarios that one is based on). A value is given in the attribute's own\nunit. Nothing is written when an override cannot be applied as asked: the\n400 says which one and why.",
+        "operationId": "variant_api_workspaces__workspace_id__scenario_variant_post",
+        "parameters": [
+          {
+            "description": "workspace id",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "workspace id",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariantSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Variant Api Workspaces  Workspace Id  Scenario Variant Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Variant",
         "tags": [
           "scenario"
         ]

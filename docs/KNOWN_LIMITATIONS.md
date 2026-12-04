@@ -1,7 +1,7 @@
 # Known limitations
 
-Applies to: **platform 0.5.0 plus the unreleased `fix/foundations` work** (it ships in the next
-platform release) and **core ontology 0.7.0**.
+Applies to: **platform 0.5.0 plus the unreleased work on `main`** (it ships in the next
+platform release) and **core ontology 0.10.0**.
 
 This is the one list of what Digicities does not do yet, or does not do well. Other pages
 link here instead of keeping their own list.
@@ -30,20 +30,13 @@ contract's references against the workspace ontology, when the contract is read,
 as are SHACL shapes. The language is specified in
 [`SERVICE_REQUIREMENTS_SPEC.md`](SERVICE_REQUIREMENTS_SPEC.md).
 
-**Validation checks completeness, not values.**
-What: `validate_payload` reports references that did not resolve and links that produced no
-components. It does not check units, value types, ranges or allowed values.
-Impact: a payload with every field present but a value in the wrong unit passes.
+**Validation checks completeness and stated units, not value types or ranges.**
+What: `validate_payload` reports references that did not resolve, links that produced no
+components, and a value that is not in the unit its contract field names. It does not check
+value types, ranges or allowed values, and a field that names no unit is not checked for one.
+Impact: a payload with every field present but a value of the wrong type or out of range passes.
 Since: platform 0.5.0 or earlier.
 Status: planned as SHACL shapes (see [`SEMANTIC_LAYER.md`](SEMANTIC_LAYER.md)).
-
-**The REST submit does not re-check validation.**
-What: `POST .../submission/convert` returns the validation report, but `POST .../submission/submit`
-only refuses an empty payload. The website and the onboarding agent do block on
-validation errors.
-Impact: a client that ignores the convert report can submit an incomplete payload over REST.
-Since: platform 0.5.0 or earlier.
-Status: open.
 
 **References inside a YAML list are not resolved.**
 What: a reference in a mapping inside a list (`rows: [{height: Site.Height}]`) is required by
@@ -102,16 +95,25 @@ Status: open. State the unit in the data.
 ## Scenarios and assumptions
 
 **Sub-scenarios can only change attribute values.**
-What: a scenario cannot add, remove or replace components. An assumption is not a node of
-its own in the graph, and no module applies one for you (the assumption tools went with the
-Streamlit app).
+What: a scenario based on another (`POST .../scenario/variant`) overrides attribute values. It
+cannot add, remove or replace components. An assumption is not a node of its own in the
+graph: a variant records which scenario it is based on, what it overrides, and the
+assumption as a sentence (`assumptionApplied`).
 Impact: "what if we add two turbines" has to be built by hand. A scenario inherits the
 attribute overrides of the scenario it is based on, but not its structure: every scenario
-states its own components and links.
+states its own components and links (a variant copies them from the scenario it is based on).
 Since: platform 0.5.0 or earlier.
 Status: values-only inheritance is decided (James, 2026-10-10); inheriting structure belongs to
 the sub-scenario design, which is planned and needs design decisions, as do assumptions as
 nodes.
+
+**A variant overrides single values and categories only, through the API only.**
+What: `POST .../scenario/variant` replaces a number, a text or a category. A curve, a time
+series or a date is refused. A value is given in the attribute's own unit; a variant cannot
+change the unit. The website has no page for it yet.
+Impact: a what-if on a curve or a series needs a scenario written by hand.
+Since: the next platform release (unreleased).
+Status: open.
 
 ## Data and onboarding
 
@@ -170,19 +172,19 @@ Status: re-provision every workspace; re-onboard workspaces onboarded before 202
 
 **Deprecated core aliases are kept longer than one release.**
 What: the aliases core 0.6.0 deprecated (renamed attribute categories and duplicate predicates,
-such as `WindResourceAttribute` → `WindAttribute`) are still in core 0.7.0, although the rule is
-to keep an alias for one release.
+such as `WindResourceAttribute` → `WindAttribute`) are still in ontology 0.10.0, although the
+rule is to keep an alias for one release.
 Impact: none for data; the deprecated names remain visible in the ontology.
 Since: core ontology 0.7.0.
-Status: decided (James, 2026-10-10): kept until the live workspaces are re-onboarded; removal is
-planned for the release after 0.7.0.
+Status: decided (James, 2026-10-10): kept until the live workspaces are re-onboarded. They were
+re-onboarded on 2026-12-03, so the aliases can go in the next ontology release.
 
 ## Code quality
 
 **Error handling and hand-built Turtle are still being cleaned up.**
 What: a test (`tests/test_code_debt_ratchet.py`) counts these per file and only lets them go
-down. In the next platform release: platform 542 broad `except`, 114 silent `except`, 233
-f-string Turtle lines; onboarding agent 169, 68 and 14.
+down. In the next platform release: platform 252 broad `except`, 53 silent `except`, 227
+f-string Turtle lines (see `tests/code_debt_baseline.json` for the current counts).
 Impact: some failures are still swallowed instead of reported.
 Since: platform 0.5.0 or earlier.
 Status: being reduced module by module; new code cannot add any.
@@ -196,6 +198,17 @@ Status: planned: make it an error. `owlrl` is in `requirements.txt`, so this onl
 an old image.
 
 ## Resolved
+
+### In the next platform release (unreleased) and core ontology 0.10.0
+
+- The REST submit checks the payload against the contract again and refuses an incomplete
+  one. `force=true` sends it anyway, and the response and the saved run say so.
+- A contract field can name the unit its value must be in; the platform converts, the payload
+  carries the units of its values, and validation reports a value that is not in the unit asked for.
+- Overrides can be created again, now through the API: `POST .../scenario/variant` writes a
+  scenario based on a saved one with some attribute values overridden (the Streamlit
+  assumption tools were the only writer and went with that app). Tests check the writer and
+  the reader together, including two variants of one attribute and a refused double override.
 
 ### In the next platform release (unreleased) and core ontology 0.7.0
 

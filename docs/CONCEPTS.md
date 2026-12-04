@@ -136,21 +136,23 @@ the thin one with every referenced value filled in from the replica.
   Full: `scenarios/<name>_full.ttl`, written on request.
 - **Created by:** the agent writes `scenarios/baseline.ttl` after a build and
   builds more from a plain-language description; the **Scenario Builder**
-  module; the chat command `materialize scenario <name>` for the full copy.
+  module; the chat command `materialize scenario <name>` for the full copy. A
+  variant with overridden values is written by `POST .../scenario/variant`: it
+  names a saved scenario and the attributes to override, and keeps that
+  scenario's components and links.
 
 ### Assumption
 
 An assumption is a reason for changing values in a scenario, for example "all
-setpoints rise by 1 °C". Today it is applied, not stored: you build a thin
-variant scenario (overrides plus `basedOn` the baseline) that carries the
-changed values. The core has an `Assumption` class, but scenarios do not yet
-link to an assumption node, and the platform has no module that applies an
-assumption for you (the Assumptions module went with the Streamlit app). See
-[KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
+setpoints rise by 1 °C". Today it is recorded as a sentence, not as a node: a
+variant scenario (overrides plus `basedOn` the scenario it starts from) carries
+the changed values and the assumption in words (`assumptionApplied`). The core
+has an `Assumption` class, but scenarios do not yet link to an assumption node,
+and nothing works out the overrides from a rule ("all setpoints") for you: each
+overridden attribute is named. See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
-- **Lives in:** the overrides of the thin scenario that carries it.
-- **Created by:** the **Scenario Builder** or the agent, as overrides in a
-  variant scenario.
+- **Lives in:** the thin scenario that carries the overrides.
+- **Created by:** `POST .../scenario/variant` (see Scenario above).
 
 ### Service
 
