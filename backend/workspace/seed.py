@@ -10,9 +10,12 @@ installation keeps workspace files.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from .context import WorkspaceContext
+
+log = logging.getLogger(__name__)
 
 # Folder names of an older layout and the name each has now.
 LEGACY_TO_CANONICAL = {
@@ -59,7 +62,7 @@ def upload_dir_to_workspace(
         try:
             ctx.storage.write_bytes(dest, path.read_bytes())
             uploaded.append(dest)
-        except Exception as exc:
-            print(f"[seed] failed {path} -> {dest}: {exc}")
+        except OSError as exc:      # the store refused this file: say so, go on
+            log.warning("not written: %s -> %s: %s", path, dest, exc)
             skipped.append(dest)
     return {"uploaded": uploaded, "skipped": skipped, "total": len(uploaded)}
