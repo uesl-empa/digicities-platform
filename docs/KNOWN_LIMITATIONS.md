@@ -1,7 +1,6 @@
 # Known limitations
 
-Applies to: **platform 0.5.0 plus the unreleased work on `main`** (it ships in the next
-platform release) and **core ontology 0.10.0**.
+Applies to: **platform 0.6.0** and **core ontology 0.10.0**.
 
 This is the one list of what Digicities does not do yet, or does not do well. Other pages
 link here instead of keeping their own list.
@@ -78,7 +77,7 @@ Impact: a workspace that later needs another module has its card edited by hand,
 provisioned again so its graph loads the module. Dropping a module whose classes the
 workspace already uses leaves those instances with a type no loaded ontology declares (the
 agent's meaning check reports them).
-Since: the next platform release (unreleased) and core ontology 0.10.0.
+Since: platform 0.6.0 and core ontology 0.10.0.
 Status: open. Edit `workspace_meta/metadata.json`, then provision.
 
 **A workspace cannot give a core attribute a default unit of its own.**
@@ -89,7 +88,7 @@ default, and its extension cannot set one: the Ontology Manager sets a default u
 a class of the extension.
 Impact: the Replica Builder stamps no unit on such a value given without one, so the data
 must state the unit.
-Since: the next platform release (unreleased) and core ontology 0.10.0.
+Since: platform 0.6.0 and core ontology 0.10.0.
 Status: open. State the unit in the data.
 
 ## Scenarios and assumptions
@@ -112,7 +111,7 @@ What: `POST .../scenario/variant` replaces a number, a text or a category. A cur
 series or a date is refused. A value is given in the attribute's own unit; a variant cannot
 change the unit. The website has no page for it yet.
 Impact: a what-if on a curve or a series needs a scenario written by hand.
-Since: the next platform release (unreleased).
+Since: platform 0.6.0.
 Status: open.
 
 ## Data and onboarding
@@ -128,7 +127,7 @@ Status: by design for proposals; the decisions are what make the result the user
 **Configuration parameter names come from the configuration file's keys.**
 What: `model_parameters.k` becomes `ModelParametersK`.
 Impact: names are reproducible but not always readable.
-Since: the next platform release (unreleased).
+Since: platform 0.6.0.
 Status: deliberate; a parameter can be annotated with a label.
 
 **A secret written literally in a configuration file is only left out if the user confirms it.**
@@ -136,7 +135,7 @@ What: empty values and `${ENV}` placeholders are recorded as "set at deployment"
 stored. A literal password is stored unless the agent proposes to leave it out and the user
 agrees.
 Impact: a literal secret can end up in the services graph if nobody notices the proposal.
-Since: the next platform release (unreleased).
+Since: platform 0.6.0.
 Status: open; keep secrets out of configuration files (use `${ENV}` placeholders).
 
 **The Excel import is strict.**
@@ -144,14 +143,14 @@ What: every column of a workbook must have its link declared in the workspace ex
 column headers that are not valid class names are renamed (`CAPEX_energy` becomes
 `CAPEXEnergy`) and the rename is reported.
 Impact: an older workbook may need its extension built first (the Ontology Manager does this).
-Since: the next platform release (unreleased).
+Since: platform 0.6.0.
 Status: deliberate: the converter never makes up a predicate.
 
 **Workspaces built before core 0.6.0 need rebuilding.**
 What: older extensions follow the Ontology Manager's old pattern, and older stores keep the
 reasoner's output in the same graphs as the asserted data.
 Impact: queries that read only asserted data see extra triples in those stores.
-Since: the next platform release (unreleased) and core ontology 0.6.0.
+Since: platform 0.6.0 and core ontology 0.6.0.
 Status: re-provision the workspace, and re-onboard or replay its extension instructions.
 
 **Workspaces need re-provisioning for core 0.7.0.**
@@ -166,7 +165,7 @@ Impact: until re-provisioned, the Collections data-source filter finds no source
 workspaces show no record sources. A workspace whose service asks for derived values (the
 orchard use case) sends them empty, with a warning naming the undeclared class, until it is
 rebuilt.
-Since: the next platform release (unreleased) and core ontology 0.7.0.
+Since: platform 0.6.0 and core ontology 0.7.0.
 Status: re-provision every workspace; re-onboard workspaces onboarded before 2026-08-13; rebuild
 (or re-onboard) workspaces whose services ask for derived values, so the agent declares them.
 
@@ -183,7 +182,7 @@ re-onboarded on 2026-12-03, so the aliases can go in the next ontology release.
 
 **Error handling and hand-built Turtle are still being cleaned up.**
 What: a test (`tests/test_code_debt_ratchet.py`) counts these per file and only lets them go
-down. In the next platform release: platform 252 broad `except`, 53 silent `except`, 227
+down. In platform 0.6.0: platform 252 broad `except`, 53 silent `except`, 227
 f-string Turtle lines (see `tests/code_debt_baseline.json` for the current counts).
 Impact: some failures are still swallowed instead of reported.
 Since: platform 0.5.0 or earlier.
@@ -199,7 +198,7 @@ an old image.
 
 ## Resolved
 
-### In the next platform release (unreleased) and core ontology 0.10.0
+### In platform 0.6.0 and core ontology 0.10.0
 
 - The REST submit checks the payload against the contract again and refuses an incomplete
   one. `force=true` sends it anyway, and the response and the saved run say so.
@@ -210,7 +209,7 @@ an old image.
   assumption tools were the only writer and went with that app). Tests check the writer and
   the reader together, including two variants of one attribute and a refused double override.
 
-### In the next platform release (unreleased) and core ontology 0.7.0
+### In platform 0.6.0 and core ontology 0.7.0
 
 - A scenario's materialised view holds only its own overrides: overrides are scoped by the
   scenario's `usedInScenario` tag, with a test of two scenarios overriding one attribute. Two
@@ -241,7 +240,7 @@ an old image.
   declaration). A real attribute whose name ends in `Mean` or `Count` is no longer computed
   as a statistic.
 
-### In the next platform release (unreleased) and core ontology 0.6.0
+### In platform 0.6.0 and core ontology 0.6.0
 
 - A categorical value is an IRI: `hasCategoricalValue` is an object property pointing at the
   category (a named individual of the attribute's class), and every writer states it.

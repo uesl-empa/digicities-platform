@@ -99,7 +99,7 @@ If you use the Digicities platform in published work, please cite it:
   title   = {Digicities Platform},
   author  = {Allan, James and Fricker, Reto and Akdodov, Khusrav},
   year    = {2026},
-  version = {0.5.0},
+  version = {0.6.0},
   url     = {https://github.com/uesl-empa/digicities-platform},
 }
 ```

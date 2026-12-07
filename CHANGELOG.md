@@ -4,6 +4,10 @@ All notable changes to the Digicities platform are recorded here. The project fo
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-07
+
+This section holds everything since 0.4.0. The tag `v0.5.0` (2026-08-21) was set without a changelog section or a published release, so its changes are listed here with the later ones.
+
 ### Removed
 - **The Streamlit app is gone. The website is the only user interface.** `apps/streamlit/` is deleted and the `streamlit` service is removed from every compose file. The Docker image now runs only the REST API (`uvicorn apps.api.main:app` on port 8000, health check at `/health`); port 8501 is no longer served. The user interface is the React website in the separate `digicities-frontend` repo, which talks to the REST API: `npm run dev` in that repo for development, or the `proxy` service of `docker-compose.deploy.yml` on port 80 for a server. External "UI modules" with a `module.yaml` and a sidebar entry no longer exist; the onboarding agent is still mounted at `MODULES_DIR` and used through the `/agent` endpoints (`docs/EXTERNAL_MODULES.md`). Backend modules that only the Streamlit app used are deleted: `backend/assumptions/`, `backend/scenario_builder/use_case_loader.py`, `backend/service_catalog.py`, `backend/workspace/connections.py`, `backend/workspace/seed.py`. Packages removed from `requirements.txt`: `streamlit`, `streamlit-folium`, `folium`, `matplotlib`, `python-dotenv`. The tutorial's Streamlit walkthrough (`tutorial/07_streamlit_ui.md`) is deleted, and `STREAMLIT_ENV` is dropped from `.env.example`. Entries below that mention Streamlit describe the platform as it was at the time.
 

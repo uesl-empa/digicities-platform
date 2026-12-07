@@ -14,8 +14,8 @@ authors:
     given-names: Reto
   - family-names: Akdodov
     given-names: Khusrav
-version: 0.5.0
-date-released: 2026-08-21
+version: 0.6.0
+date-released: 2026-12-07
 license: Apache-2.0
 repository-code: "https://github.com/uesl-empa/digicities-platform"
 keywords:
