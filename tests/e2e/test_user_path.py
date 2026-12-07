@@ -150,6 +150,14 @@ def test_a_variant_overrides_values_and_the_payload_carries_them(client, stack):
 
     before = payload(SCENARIOS[0])
     assert (before["GroundFloorArea"], before["HeatingSupply"]) == (284.0, "GasHeated")
+    # What may be overridden is listed with the value in force.
+    r = client.get(f"{B}/scenario/overridable", params={"name": SCENARIOS[0]})
+    assert r.status_code == 200, r.text
+    offered = {a["name"]: a for c in r.json()["components"] if c["uri"] == building
+               for a in c["attributes"]}
+    assert offered["GroundFloorArea"]["value"] == "284.0"
+    assert offered["HeatingSupply"]["value"] == "GasHeated"
+    assert "AirHeated" in offered["HeatingSupply"]["choices"]
     spec = {"scenario_name": "E2E variant", "based_on": SCENARIOS[0],
             "overrides": [
                 {"component": building, "attribute": "GroundFloorArea", "value": 987.5},

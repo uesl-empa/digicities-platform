@@ -132,8 +132,7 @@ def _number(old: Literal, value: Any, attribute: URIRef) -> Literal:
 def _literal(old, value: Any, attribute: URIRef) -> Literal:
     """``value`` as a literal of the kind ``old`` is: a number for a number,
     text for text."""
-    if isinstance(old, Literal) and not isinstance(old.toPython(), bool) \
-            and isinstance(old.toPython(), (int, float, Decimal)):
+    if _is_number(old):
         return _number(old, value, attribute)
     if isinstance(value, (dict, list)):
         raise VariantError(f"{attribute} holds one value; {value!r} is not one.")
@@ -166,15 +165,24 @@ def _categories(view, classes: list, value: Any, attribute: URIRef) -> list:
     return out
 
 
-def _override(view, parent: Graph, node: URIRef, root: URIRef, new_uri: URIRef,
-              value: Any, scenario: URIRef) -> tuple:
-    """``(triples, summary)`` of the override of ``node`` (the attribute in
-    force in the parent scenario) holding ``value``."""
+def _is_number(lit) -> bool:
+    return (isinstance(lit, Literal) and not isinstance(lit.toPython(), bool)
+            and isinstance(lit.toPython(), (int, float, Decimal)))
+
+
+def _reading(view, parent: Graph, node: URIRef, root: URIRef) -> dict:
+    """How ``node`` (the attribute in force in a materialised scenario) states
+    its value. The writer and the listing both go by this, so what is listed
+    is what can be written.
+
+    ``kind`` is ``category``, ``number`` or ``text``; ``types`` are the classes
+    an override of it keeps; ``was`` is the value as shown to a person. A
+    category also has its attribute ``classes`` and ``as_type`` (the value is
+    stated as a type of the node); a value has the predicate ``holding`` it
+    and the literal ``old``. Raises :class:`VariantError` when the attribute
+    holds no single value."""
     types = [t for t in parent.objects(node, RDF.type)
              if isinstance(t, URIRef) and (not in_dici_namespace(t) or is_attribute_class(view, t))]
-    was: list = []
-    replaced = {RDF.type, DICI.usedInScenario, DICI.supersedesAttribute}
-
     if kind_of_node(view, node) is AttributeKind.CATEGORICAL:
         named = [t for t in types if in_dici_namespace(t) and kind_for_class(t) is None]
         # Data written before values were declared states the category as a
@@ -184,16 +192,54 @@ def _override(view, parent: Graph, node: URIRef, root: URIRef, new_uri: URIRef,
                    if isinstance(t, URIRef) and in_dici_namespace(t)
                    and (t not in types or any(o != t and o in superclasses(view, t)
                                               for o in named))]
-        classes = [t for t in named if t not in as_type]
-        types = [t for t in types if t not in as_type]
         stated = sorted(parent.objects(node, DICI.hasCategoricalValue))
-        was = ([category_code(view, o) or _name(o) for o in stated]
-               or [_name(t) for t in as_type])
-        new = _categories(view, classes, value, root)
+        return {"kind": "category", "types": [t for t in types if t not in as_type],
+                "classes": [t for t in named if t not in as_type],
+                "as_type": bool(as_type) and not stated,
+                "was": ([category_code(view, o) or _name(o) for o in stated]
+                        or [_name(t) for t in as_type])}
+    holding = [p for p in (QUDT_VALUE, DICI.hasAttributeValue)
+               if next(parent.objects(node, p), None) is not None]
+    if len(holding) != 1 or len(list(parent.objects(node, holding[0]))) != 1:
+        raise VariantError(
+            f"{root} holds no single value (a curve, a series, a date or several values); "
+            "only a single value or a category can be overridden.")
+    old = next(parent.objects(node, holding[0]))
+    return {"kind": "number" if _is_number(old) else "text", "types": types,
+            "holding": holding[0], "old": old, "was": [str(old)]}
+
+
+def _choices(view, reading: dict) -> list:
+    """The values a category may take, as a person names them: the declared
+    values' codes, or for a value stated as a type the classes below the
+    attribute's own."""
+    declared = set()
+    for cls in reading["classes"]:
+        declared |= categorical_individuals(view, cls)
+    if declared:
+        return sorted(category_code(view, i) or _name(i) for i in declared)
+    if not reading["as_type"]:
+        return []
+    below = {s for cls in reading["classes"]
+             for s in view.transitive_subjects(RDFS.subClassOf, cls)
+             if isinstance(s, URIRef) and s != cls}
+    return sorted(_name(s) for s in below)
+
+
+def _override(view, parent: Graph, node: URIRef, root: URIRef, new_uri: URIRef,
+              value: Any, scenario: URIRef) -> tuple:
+    """``(triples, summary)`` of the override of ``node`` (the attribute in
+    force in the parent scenario) holding ``value``."""
+    reading = _reading(view, parent, node, root)
+    types, was = reading["types"], reading["was"]
+    replaced = {RDF.type, DICI.usedInScenario, DICI.supersedesAttribute}
+
+    if reading["kind"] == "category":
+        new = _categories(view, reading["classes"], value, root)
         triples = [(new_uri, RDF.type, t) for t in types]
         # Written the way the attribute states it, so every reader gives the
         # same value for the override as for the original.
-        if stated or not as_type:
+        if not reading["as_type"]:
             triples += [(new_uri, DICI.hasCategoricalValue, c) for c in new]
             shown: Any = [category_code(view, c) or _name(c) for c in new]
         else:
@@ -202,17 +248,10 @@ def _override(view, parent: Graph, node: URIRef, root: URIRef, new_uri: URIRef,
         replaced.add(DICI.hasCategoricalValue)
         shown = shown[0] if len(shown) == 1 else shown
     else:
-        holding = [p for p in (QUDT_VALUE, DICI.hasAttributeValue)
-                   if next(parent.objects(node, p), None) is not None]
-        if len(holding) != 1 or len(list(parent.objects(node, holding[0]))) != 1:
-            raise VariantError(
-                f"{root} holds no single value (a curve, a series, a date or several values); "
-                "only a single value or a category can be overridden.")
-        old = next(parent.objects(node, holding[0]))
-        lit = _literal(old, value, root)
-        triples = [(new_uri, RDF.type, t) for t in types] + [(new_uri, holding[0], lit)]
-        replaced.add(holding[0])
-        was, shown = [str(old)], str(lit)
+        lit = _literal(reading["old"], value, root)
+        triples = [(new_uri, RDF.type, t) for t in types] + [(new_uri, reading["holding"], lit)]
+        replaced.add(reading["holding"])
+        shown = str(lit)
 
     for p, o in parent.predicate_objects(node):
         # Where the replaced value came from is not where this one comes from.
@@ -329,18 +368,33 @@ def write_variant(storage, based_on_file: str, scenario_name: str, workspace_id:
     data was not available to the variant). Raises :class:`VariantError`."""
     from backend.api_submission.materialize import workspace_schema
 
-    parent_rel = f"scenarios/{based_on_file}"
-    if "/" in based_on_file or "\\" in based_on_file or not storage.exists(parent_rel):
-        raise VariantError(f"The scenario file {based_on_file} was not found.")
+    skipped: list = []
+    parent, scn, rep = _workspace_graphs(storage, based_on_file, skipped)
     rel = f"scenarios/{filename}"
     if storage.exists(rel):
         raise VariantError(f"A scenario file {filename} already exists; choose another name.")
-    own = Graph().parse(data=storage.read_text(parent_rel), format="turtle")
-    parents = sorted(own.subjects(RDF.type, DICI.Scenario))
-    if not parents:
-        raise VariantError(f"{based_on_file} declares no scenario.")
+    ttl, changes = build_variant_ttl(
+        scn, rep, parent, scenario_name, workspace_id, overrides,
+        ontology_graph=workspace_schema(storage, skipped=skipped), description=description,
+        assumption=assumption)
+    if save:
+        storage.write_text(rel, ttl)
+    return {"ttl": ttl, "saved": filename if save else None,
+            "scenario_uri": scenario_uri_for(workspace_id, scenario_name.strip()),
+            "based_on": str(parent), "changes": changes, "skipped_files": skipped}
 
-    skipped: list = []
+
+def _workspace_graphs(storage, scenario_file: str, skipped: list) -> tuple:
+    """``(scenario, scenarios graph, replica graph)`` for the saved scenario
+    ``scenarios/<scenario_file>`` of the workspace behind ``storage``. Files
+    that do not parse are added to ``skipped``."""
+    rel = f"scenarios/{scenario_file}"
+    if "/" in scenario_file or "\\" in scenario_file or not storage.exists(rel):
+        raise VariantError(f"The scenario file {scenario_file} was not found.")
+    own = Graph().parse(data=storage.read_text(rel), format="turtle")
+    declared = sorted(own.subjects(RDF.type, DICI.Scenario))
+    if not declared:
+        raise VariantError(f"{scenario_file} declares no scenario.")
 
     def _load(pattern: str) -> Graph:
         g = Graph()
@@ -353,15 +407,75 @@ def write_variant(storage, based_on_file: str, scenario_name: str, workspace_id:
 
     scn = _load("scenarios/*.ttl") if storage.exists("scenarios") else Graph()
     rep = _load("ingestion/output/*.ttl") if storage.exists("ingestion/output") else Graph()
-    ttl, changes = build_variant_ttl(
-        scn, rep, parents[0], scenario_name, workspace_id, overrides,
-        ontology_graph=workspace_schema(storage, skipped=skipped), description=description,
-        assumption=assumption)
-    if save:
-        storage.write_text(rel, ttl)
-    return {"ttl": ttl, "saved": filename if save else None,
-            "scenario_uri": scenario_uri_for(workspace_id, scenario_name.strip()),
-            "based_on": str(parents[0]), "changes": changes, "skipped_files": skipped}
+    return declared[0], scn, rep
 
 
-__all__ = ["VariantError", "build_variant_ttl", "write_variant"]
+def overridable_attributes(scenario_graph: Graph, replica_graph: Graph, scenario: str,
+                           *, ontology_graph: Optional[Graph] = None) -> list:
+    """What a variant of ``scenario`` may override: one entry per component
+    with the attributes that hold a single value or a category.
+
+    Each attribute is ``{"attribute", "name", "kind", "value", "unit",
+    "choices", "overridden"}``: ``attribute`` is the IRI an override names,
+    ``value`` the value in force in the scenario (its own overrides and those
+    it inherits applied), ``choices`` the values a category may take, and
+    ``overridden`` says the value in force is itself an override. Attributes
+    the writer would refuse (a curve, a series, a date) are left out."""
+    scn, rep = scenario_graph, replica_graph
+    uri = URIRef(str(scenario).strip().strip("<>"))
+    if next(scn.predicate_objects(uri), None) is None:
+        raise VariantError(f"The scenario {uri} was not found.")
+    view = ReadOnlyGraphAggregate(
+        [g for g in (scn, rep, ontology_graph) if g is not None] + [core_graph()])
+    text = materialize_scenario_graphs(scn, rep, uri, ontology_graph=ontology_graph)
+    parent = Graph().parse(data=text, format="turtle") if text else Graph()
+
+    out = []
+    for component, nodes in sorted(_attributes_in_force(parent, view).items()):
+        rows = []
+        for node in sorted(nodes):
+            root = _root(scn, node)
+            try:
+                reading = _reading(view, parent, node, root)
+            except VariantError:
+                continue
+            own = [t for t in reading.get("classes") or reading["types"]
+                   if in_dici_namespace(t) and kind_for_class(t) is None]
+            unit = next(iter(parent.objects(node, QUDT_UNIT)), None)
+            was = reading["was"]
+            rows.append({
+                "attribute": str(root),
+                "name": _name(sorted(own)[0]) if own else str(root).rsplit("/", 1)[-1],
+                "kind": reading["kind"],
+                "value": was[0] if len(was) == 1 else (was or None),
+                "unit": str(unit) if unit is not None else None,
+                "choices": _choices(view, reading) if reading["kind"] == "category" else [],
+                "overridden": node != root,
+            })
+        if not rows:
+            continue
+        kinds = sorted(_name(t) for t in parent.objects(component, RDF.type)
+                       if isinstance(t, URIRef) and in_dici_namespace(t))
+        label = next(iter(parent.objects(component, RDFS.label)), None)
+        out.append({"uri": str(component),
+                    "label": str(label) if label is not None else str(component).rsplit("/", 1)[-1],
+                    "type": kinds[0] if kinds else None,
+                    "attributes": sorted(rows, key=lambda r: r["name"])})
+    return out
+
+
+def list_overridable(storage, scenario_file: str) -> dict:
+    """:func:`overridable_attributes` for the saved scenario
+    ``scenarios/<scenario_file>`` of the workspace behind ``storage``:
+    ``{"scenario_uri", "components", "skipped_files"}``."""
+    from backend.api_submission.materialize import workspace_schema
+
+    skipped: list = []
+    scenario, scn, rep = _workspace_graphs(storage, scenario_file, skipped)
+    components = overridable_attributes(
+        scn, rep, scenario, ontology_graph=workspace_schema(storage, skipped=skipped))
+    return {"scenario_uri": str(scenario), "components": components, "skipped_files": skipped}
+
+
+__all__ = ["VariantError", "build_variant_ttl", "list_overridable", "overridable_attributes",
+           "write_variant"]

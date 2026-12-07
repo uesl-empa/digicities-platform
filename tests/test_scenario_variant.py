@@ -17,7 +17,9 @@ from rdflib import Graph, URIRef
 from backend.graphdb.queries.scenarios import (
     ScenarioMaterializationError, materialize_scenario_graphs,
 )
-from backend.scenario_builder.variant import VariantError, build_variant_ttl
+from backend.scenario_builder.variant import (
+    VariantError, build_variant_ttl, overridable_attributes,
+)
 
 D = "https://digicities.info/ontology#"
 QUDT = "http://qudt.org/schema/qudt/"
@@ -222,3 +224,48 @@ def test_the_reader_refuses_two_overrides_of_one_attribute_in_one_scenario():
     """
     with pytest.raises(ScenarioMaterializationError, match="twice"):
         _read(_graph(BASELINE, clash), "Clash")
+
+
+def _listed(scn: Graph, scenario: str = BASE) -> dict:
+    return {a["attribute"]: a
+            for c in overridable_attributes(scn, REP, scenario, ontology_graph=ONTO)
+            for a in c["attributes"]}
+
+
+def test_the_listing_gives_the_value_in_force_and_leaves_out_what_cannot_be_overridden():
+    scn = _graph(BASELINE)
+    _variant(scn, "Faster", [{"attribute": FLOW, "value": 3.5}])
+    base, faster = _listed(scn), _listed(scn, f"{P}/Faster")
+    assert set(base) == {FLOW, MODE, COUNT}        # the curve is not offered
+    flow = base[FLOW]
+    assert (flow["name"], flow["kind"], flow["value"], flow["overridden"]) == (
+        "FlowRate", "number", "2.0", False)
+    assert flow["unit"] == "http://qudt.org/vocab/unit/M3-PER-HR"
+    # The variant's entry names the replica attribute and shows its own value.
+    assert faster[FLOW]["value"] == "3.5" and faster[FLOW]["overridden"]
+    assert not faster[COUNT]["overridden"]
+    mode = base[MODE]
+    assert (mode["kind"], mode["value"], mode["choices"]) == (
+        "category", "fixed", ["fixed", "variable"])
+    components = overridable_attributes(scn, REP, BASE, ontology_graph=ONTO)
+    assert [(c["uri"], c["label"], c["type"]) for c in components] == [(PUMP, "P1", "Pump")]
+    with pytest.raises(VariantError, match="not found"):
+        overridable_attributes(scn, REP, f"{P}/Nowhere", ontology_graph=ONTO)
+
+
+def test_everything_the_listing_offers_can_be_overridden_as_offered():
+    scn = _graph(BASELINE)
+    overrides = []
+    for a in _listed(scn).values():
+        value = {"number": 7, "text": "other"}.get(a["kind"]) or next(
+            ch for ch in a["choices"] if ch != a["value"])
+        overrides.append({"attribute": a["attribute"], "value": value})
+    changes = _variant(scn, "All", overrides)
+    assert len(changes) == 3
+    after = _listed(scn, f"{P}/All")
+    def same(a: dict, value) -> object:      # a number is the same however it is written
+        return float(value) if a["kind"] == "number" else value
+
+    assert {k: same(a, a["value"]) for k, a in after.items()} == {
+        c["attribute"]: same(after[c["attribute"]], c["value"]) for c in changes}
+    assert all(a["overridden"] for a in after.values())

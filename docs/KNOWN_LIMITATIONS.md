@@ -106,10 +106,12 @@ Status: values-only inheritance is decided (James, 2026-10-10); inheriting struc
 the sub-scenario design, which is planned and needs design decisions, as do assumptions as
 nodes.
 
-**A variant overrides single values and categories only, through the API only.**
+**A variant overrides single values and categories only.**
 What: `POST .../scenario/variant` replaces a number, a text or a category. A curve, a time
 series or a date is refused. A value is given in the attribute's own unit; a variant cannot
-change the unit. The website has no page for it yet.
+change the unit. `GET .../scenario/overridable` lists what a variant may override; the
+website's Scenario Builder has a tab for it ("Make a Variant"). The agent has no chat
+command for it yet.
 Impact: a what-if on a curve or a series needs a scenario written by hand.
 Since: platform 0.6.0.
 Status: open.

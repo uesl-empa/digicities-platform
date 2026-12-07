@@ -64,6 +64,7 @@ All workspace-scoped paths start with `/api/workspaces/{id}`, shortened to `…`
 | GET  | `…/scenario/draft`, `…/scenario/materialized` | a saved scenario as a builder draft (load it back to edit) / as a self-contained TTL |
 | DELETE | `…/scenario` | delete a saved scenario (file + its triples) |
 | POST | `…/scenario/build` | `backend.scenario_builder.build_scenario_ttl` |
+| GET | `…/scenario/overridable?name=` | `backend.scenario_builder.variant.list_overridable`: per component, the attributes a variant may override, with the value in force, unit and a category's values |
 | POST | `…/scenario/variant` | `backend.scenario_builder.variant.write_variant`: a scenario based on a saved one, with attribute values overridden (`supersedesAttribute`, `basedOn`) |
 | GET  | `…/submission/templates`, `…/submission/scenarios` | submission inputs |
 | POST | `…/submission/convert` | `ensure_template_aggregates` (derived statistics the template asks for), then merge the scenario with the replica + collections and `convert_scenario` |

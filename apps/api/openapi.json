@@ -6778,6 +6778,62 @@
         ]
       }
     },
+    "/api/workspaces/{workspace_id}/scenario/overridable": {
+      "get": {
+        "description": "What a variant of the saved scenario ``name`` may override: per\ncomponent, the attributes that hold a single value or a category, each\nwith the value in force, its unit and (for a category) the values it may\ntake. What is listed here is what ``POST …/variant`` accepts.",
+        "operationId": "overridable_api_workspaces__workspace_id__scenario_overridable_get",
+        "parameters": [
+          {
+            "description": "workspace id",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "workspace id",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Overridable Api Workspaces  Workspace Id  Scenario Overridable Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Overridable",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
     "/api/workspaces/{workspace_id}/scenario/push": {
       "post": {
         "description": "Append a saved scenario to the <scenarios> named graph, so other\nmodules (Convert tab, explorers) see it without reprovisioning.",

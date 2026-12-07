@@ -271,6 +271,23 @@ def variant(spec: VariantSpec, ctx: WorkspaceContext = Depends(get_ctx)) -> dict
     return out
 
 
+@router.get("/overridable")
+def overridable(name: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
+    """What a variant of the saved scenario ``name`` may override: per
+    component, the attributes that hold a single value or a category, each
+    with the value in force, its unit and (for a category) the values it may
+    take. What is listed here is what ``POST …/variant`` accepts."""
+    from backend.graphdb.queries.scenarios import ScenarioMaterializationError
+    from backend.scenario_builder.variant import VariantError, list_overridable
+
+    try:
+        return list_overridable(ws_storage(ctx), name)
+    except ScenarioMaterializationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except VariantError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.delete("")
 def delete_scenario(name: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
     """Delete a saved scenario: the scenarios/ file, plus a best-effort
