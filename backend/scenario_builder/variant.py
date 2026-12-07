@@ -170,7 +170,7 @@ def _is_number(lit) -> bool:
             and isinstance(lit.toPython(), (int, float, Decimal)))
 
 
-def _reading(view, parent: Graph, node: URIRef, root: URIRef) -> dict:
+def _reading(view, parent: Graph, node: URIRef) -> Optional[dict]:
     """How ``node`` (the attribute in force in a materialised scenario) states
     its value. The writer and the listing both go by this, so what is listed
     is what can be written.
@@ -179,8 +179,8 @@ def _reading(view, parent: Graph, node: URIRef, root: URIRef) -> dict:
     an override of it keeps; ``was`` is the value as shown to a person. A
     category also has its attribute ``classes`` and ``as_type`` (the value is
     stated as a type of the node); a value has the predicate ``holding`` it
-    and the literal ``old``. Raises :class:`VariantError` when the attribute
-    holds no single value."""
+    and the literal ``old``. None when the attribute holds no single value (a
+    curve, a series, a date or several values)."""
     types = [t for t in parent.objects(node, RDF.type)
              if isinstance(t, URIRef) and (not in_dici_namespace(t) or is_attribute_class(view, t))]
     if kind_of_node(view, node) is AttributeKind.CATEGORICAL:
@@ -201,9 +201,7 @@ def _reading(view, parent: Graph, node: URIRef, root: URIRef) -> dict:
     holding = [p for p in (QUDT_VALUE, DICI.hasAttributeValue)
                if next(parent.objects(node, p), None) is not None]
     if len(holding) != 1 or len(list(parent.objects(node, holding[0]))) != 1:
-        raise VariantError(
-            f"{root} holds no single value (a curve, a series, a date or several values); "
-            "only a single value or a category can be overridden.")
+        return None
     old = next(parent.objects(node, holding[0]))
     return {"kind": "number" if _is_number(old) else "text", "types": types,
             "holding": holding[0], "old": old, "was": [str(old)]}
@@ -230,7 +228,11 @@ def _override(view, parent: Graph, node: URIRef, root: URIRef, new_uri: URIRef,
               value: Any, scenario: URIRef) -> tuple:
     """``(triples, summary)`` of the override of ``node`` (the attribute in
     force in the parent scenario) holding ``value``."""
-    reading = _reading(view, parent, node, root)
+    reading = _reading(view, parent, node)
+    if reading is None:
+        raise VariantError(
+            f"{root} holds no single value (a curve, a series, a date or several values); "
+            "only a single value or a category can be overridden.")
     types, was = reading["types"], reading["was"]
     replaced = {RDF.type, DICI.usedInScenario, DICI.supersedesAttribute}
 
@@ -435,9 +437,8 @@ def overridable_attributes(scenario_graph: Graph, replica_graph: Graph, scenario
         rows = []
         for node in sorted(nodes):
             root = _root(scn, node)
-            try:
-                reading = _reading(view, parent, node, root)
-            except VariantError:
+            reading = _reading(view, parent, node)
+            if reading is None:
                 continue
             own = [t for t in reading.get("classes") or reading["types"]
                    if in_dici_namespace(t) and kind_for_class(t) is None]
