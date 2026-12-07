@@ -4,6 +4,9 @@ All notable changes to the Digicities platform are recorded here. The project fo
 
 ## [Unreleased]
 
+### Fixed
+- **The API states the platform's version.** Its description (`/openapi.json`, `/docs`) said 0.1.0 whatever the release; it now says the release's version, and the version test covers it.
+
 ### Added
 - **What a variant may override is listed.** `GET .../scenario/overridable?name=<scenario file>` gives, per component of a saved scenario, the attributes that hold a single value or a category, each with the value in force (the scenario's own overrides and the inherited ones applied), its unit and, for a category, the values it may take. The listing and `POST .../scenario/variant` read an attribute the same way, so what is listed is what can be written; a curve, a series or a date is left out. The website's Scenario Builder uses it for its "Make a Variant" tab.
 

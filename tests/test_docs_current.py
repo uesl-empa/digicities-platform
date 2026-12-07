@@ -27,7 +27,7 @@ def test_known_limitations_applies_to_the_vendored_core():
 
 
 def test_the_platform_version_is_the_same_wherever_it_is_stated():
-    """setup.py holds the version. The citation file, the README's citation, the
+    """setup.py holds the version. The API, the citation file, the README's citation, the
     newest changelog section and the limitations page name the same one."""
     def read(name: str) -> str:
         return (ROOT / name).read_text(encoding="utf-8")
@@ -35,6 +35,7 @@ def test_the_platform_version_is_the_same_wherever_it_is_stated():
     version = re.search(r'version="([^"]+)"', read("setup.py")).group(1)
     stated = {
         "CITATION.cff": re.search(r"^version: (\S+)", read("CITATION.cff"), re.M).group(1),
+        "apps/api/main.py": re.search(r'^    version="([^"]+)"', read("apps/api/main.py"), re.M).group(1),
         "README.md": re.search(r"version = \{([^}]+)\}", read("README.md")).group(1),
         "CHANGELOG.md": re.search(r"^## \[(\d[^\]]*)\]", read("CHANGELOG.md"), re.M).group(1),
         "docs/KNOWN_LIMITATIONS.md": re.search(

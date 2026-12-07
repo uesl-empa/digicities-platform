@@ -104,7 +104,7 @@ openapi_tags = [
 
 app = FastAPI(
     title="Digicities API",
-    version="0.1.0",
+    version="0.6.0",
     description=(
         "HTTP access to the Digicities platform backend, for the React frontend "
         "(`digicities-frontend`) and any other client.\n\n"
