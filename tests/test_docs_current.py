@@ -39,7 +39,7 @@ def test_the_platform_version_is_the_same_wherever_it_is_stated():
         "README.md": re.search(r"version = \{([^}]+)\}", read("README.md")).group(1),
         "CHANGELOG.md": re.search(r"^## \[(\d[^\]]*)\]", read("CHANGELOG.md"), re.M).group(1),
         "docs/KNOWN_LIMITATIONS.md": re.search(
-            r"\*\*platform ([0-9]+\.[0-9]+\.[0-9]+)", read("docs/KNOWN_LIMITATIONS.md")).group(1),
+            r"\*\*platform ([0-9]+\.[0-9]+\.[0-9]+)", read("docs/KNOWN_LIMITATIONS.md")).group(1),
     }
     wrong = {name: v for name, v in stated.items() if v != version}
     assert not wrong, f"setup.py says {version}; these say otherwise: {wrong}"
