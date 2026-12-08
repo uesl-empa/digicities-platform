@@ -12,9 +12,12 @@ are real, how many would be recorded, and which are assumed.
     python scripts/annotate_scenario_links.py http://localhost            # report only
     python scripts/annotate_scenario_links.py http://localhost ws_a ws_b  # only these
     python scripts/annotate_scenario_links.py http://localhost --write    # record it
+    python scripts/annotate_scenario_links.py http://localhost --write --drop-self-links
 
 Without ``--write`` nothing is changed. With it, the missing lines are added to
-each scenario file and nothing else in the file changes. It only uses the API
+each scenario file and nothing else in the file changes. ``--drop-self-links``
+also removes the links that run from a thing to itself (they connect nothing);
+a file that had one is written out again as a whole. It only uses the API
 the website uses; with login on, give the account in SMOKE_EMAIL and
 SMOKE_PASSWORD. Exit code 0 unless a scenario could not be read or written.
 """
@@ -30,23 +33,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke_check import Api  # noqa: E402  the same client the smoke check uses
 
 
-def annotate_workspace(api: Api, ws: str, *, write: bool) -> dict:
-    """``{"scenarios", "real", "recorded", "assumed", "problems", "fail"}`` for
+def annotate_workspace(api: Api, ws: str, *, write: bool, drop_self: bool = False) -> dict:
+    """``{"scenarios", "real", "recorded", "dropped", "assumed", "problems", "fail"}`` for
     one workspace. ``recorded`` counts the links that now say (or, without
     ``write``, would say) what they mirror; ``assumed`` lists the links the
     replica does not hold; ``problems`` what else disagrees."""
     base = f"/workspaces/{quote(ws, safe='')}/scenario"
-    res = {"scenarios": 0, "real": 0, "recorded": 0, "assumed": [], "problems": [], "fail": []}
+    res = {"scenarios": 0, "real": 0, "recorded": 0, "dropped": 0, "assumed": [],
+           "problems": [], "fail": []}
     code, r, _ = api.call("GET", f"{base}/list")
     if code != 200:
         res["fail"].append(f"cannot list the scenarios: {code}")
         return res
     for name in r.json():
-        code, r, _ = api.call("POST", f"{base}/links/annotate", json={"name": name, "save": write})
+        code, r, _ = api.call("POST", f"{base}/links/annotate",
+                              json={"name": name, "save": write, "drop_self_links": drop_self})
         if code != 200:
             res["fail"].append(f"{name}: annotate answered {code} {getattr(r, 'text', r)}")
             continue
         res["recorded"] += len(r.json()["added"])
+        res["dropped"] += len(r.json()["dropped"])
         code, r, _ = api.call("GET", f"{base}/links?name={quote(name, safe='')}")
         if code != 200:
             res["fail"].append(f"{name}: links answered {code} {getattr(r, 'text', r)}")
@@ -70,6 +76,8 @@ def main() -> int:
     parser.add_argument("workspaces", nargs="*", help="workspace ids (default: all)")
     parser.add_argument("--write", action="store_true",
                         help="add the missing lines to the scenario files (default: report only)")
+    parser.add_argument("--drop-self-links", action="store_true",
+                        help="also remove the links that run from a thing to itself")
     args = parser.parse_args()
 
     api = Api(args.base_url)
@@ -79,10 +87,11 @@ def main() -> int:
     failed = 0
     done = "recorded" if args.write else "to record"
     for ws in args.workspaces or api.workspaces():
-        res = annotate_workspace(api, ws, write=args.write)
+        res = annotate_workspace(api, ws, write=args.write, drop_self=args.drop_self_links)
         failed += bool(res["fail"])
         print(f"{'FAIL' if res['fail'] else 'OK  '} {ws}: scenarios={res['scenarios']} "
-              f"real={res['real']} {done}={res['recorded']} assumed={len(res['assumed'])}"
+              f"real={res['real']} {done}={res['recorded']} self-links={res['dropped']} "
+              f"assumed={len(res['assumed'])}"
               + "".join(f"\n      x {f}" for f in res["fail"])
               + "".join(f"\n      ! {p}" for p in res["problems"])
               + "".join(f"\n      . assumed {a}" for a in res["assumed"][:10])

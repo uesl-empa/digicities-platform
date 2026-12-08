@@ -168,6 +168,24 @@ def mirrors_block(pairs) -> str:
             "components.\n" + g.serialize(format="turtle").strip("\n") + "\n")
 
 
+def drop_self_links(ttl_text: str) -> tuple:
+    """``(ttl, dropped)``: the scenario Turtle without the ComponentLinks that
+    run from a thing to itself, and their IRIs. Such a link connects nothing.
+    The text is returned as it is when there is none; otherwise the document
+    is written out again, so its layout and comments are not kept."""
+    g = Graph().parse(data=ttl_text, format="turtle")
+    dropped = sorted(
+        (link for link in set(g.subjects(RDF.type, DICI.ComponentLink))
+         if set(g.objects(link, DICI.hasInputEntity))
+         and set(g.objects(link, DICI.hasInputEntity))
+         == set(g.objects(link, DICI.linksInputyEntityTo))), key=str)
+    if not dropped:
+        return ttl_text, []
+    for link in dropped:
+        g.remove((link, None, None))
+    return g.serialize(format="turtle"), [str(link) for link in dropped]
+
+
 def _workspace(storage) -> tuple:
     """``(replica graph, workspace schema, skipped files)`` of the workspace
     behind ``storage``."""
@@ -209,18 +227,25 @@ def scenario_links(storage, scenario_file: str) -> dict:
             "links": links, "skipped_files": skipped}
 
 
-def annotate_scenario_file(storage, scenario_file: str, *, save: bool = True) -> dict:
+def annotate_scenario_file(storage, scenario_file: str, *, save: bool = True,
+                           drop_self: bool = False) -> dict:
     """State ``mirrorsLink`` on the links of a saved scenario that lack it
-    (:func:`annotate_text`), and write the file when something was added and
-    ``save`` is on. Returns ``{"ttl", "added", "saved", "skipped_files"}``."""
+    (:func:`annotate_text`); with ``drop_self`` also remove the links that run
+    from a thing to itself (:func:`drop_self_links`). The file is written when
+    something changed and ``save`` is on. Returns ``{"ttl", "added",
+    "dropped", "saved", "skipped_files"}``."""
     rel = _scenario_file(storage, scenario_file)
-    ttl, added, skipped = annotate_for_workspace(storage, storage.read_text(rel))
-    if added and save:
+    text, dropped = storage.read_text(rel), []
+    if drop_self:
+        text, dropped = drop_self_links(text)
+    ttl, added, skipped = annotate_for_workspace(storage, text)
+    changed = bool(added or dropped)
+    if changed and save:
         storage.write_text(rel, ttl)
-    return {"ttl": ttl, "added": added, "saved": bool(added and save),
+    return {"ttl": ttl, "added": added, "dropped": dropped, "saved": changed and save,
             "skipped_files": skipped}
 
 
 __all__ = ["annotate_for_workspace", "annotate_scenario_file", "annotate_text",
-           "classify_links", "mirrored_link", "mirrors_block", "scenario_links",
+           "classify_links", "drop_self_links", "mirrored_link", "mirrors_block", "scenario_links",
            "stated_connections"]

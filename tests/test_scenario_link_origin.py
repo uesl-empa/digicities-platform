@@ -16,7 +16,7 @@ from rdflib import Graph, URIRef
 from backend.ontology_kinds import with_core
 from backend.scenario_builder import build_scenario_ttl
 from backend.scenario_builder.link_origin import (
-    annotate_text, classify_links, mirrored_link, stated_connections,
+    annotate_text, classify_links, drop_self_links, mirrored_link, stated_connections,
 )
 from backend.scenario_builder.variant import build_variant_ttl
 
@@ -166,3 +166,15 @@ def test_a_variant_keeps_what_its_parents_links_mirror():
         _g(variant), REP, URIRef(f"{P}/Wider"), ontology_graph=ONTO)]
     assert sorted(got) == sorted([(f"{P}/Wider", GARDEN, "membership"),
                                   (GARDEN, BED, "real"), (GARDEN, SHED, "assumed")])
+
+
+def test_links_from_a_thing_to_itself_can_be_removed_and_nothing_else_is():
+    ttl = build_scenario_ttl("Summer", "garden", [GARDEN, BED],
+                             [(SCN, GARDEN), (GARDEN, BED), (BED, BED)])
+    cleaned, dropped = drop_self_links(ttl)
+    assert dropped == [f"{SCN}/ComponentLink_3"]
+    before, after = _g(ttl), _g(cleaned)
+    assert set(before) - set(after) == set(before.triples((URIRef(dropped[0]), None, None)))
+    assert set(after) <= set(before)
+    # nothing to remove: the text comes back as it was written
+    assert drop_self_links(cleaned) == (cleaned, [])

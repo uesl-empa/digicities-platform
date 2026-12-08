@@ -239,19 +239,23 @@ def links(name: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]
 class AnnotateReq(BaseModel):
     name: str
     save: bool = True
+    drop_self_links: bool = False
 
 
 @router.post("/links/annotate")
 def annotate_links(req: AnnotateReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
     """State ``mirrorsLink`` on the links of a saved scenario that lack it and
     whose two components the replica links (scenarios written before the
-    platform stated it). Nothing else in the file changes. ``save: false``
-    only reports what would be added."""
+    platform stated it). Nothing else in the file changes. With
+    ``drop_self_links`` the links that run from a thing to itself are removed
+    too, and the file is then written out again as a whole. ``save: false``
+    only reports what would change."""
     from backend.scenario_builder.link_origin import annotate_scenario_file
     from backend.scenario_builder.publish import push_scenario_to_graph
 
     try:
-        out = annotate_scenario_file(ws_storage(ctx), req.name, save=req.save)
+        out = annotate_scenario_file(ws_storage(ctx), req.name, save=req.save,
+                                     drop_self=req.drop_self_links)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     out["pushed"] = False

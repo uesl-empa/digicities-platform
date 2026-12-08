@@ -120,6 +120,11 @@
       },
       "AnnotateReq": {
         "properties": {
+          "drop_self_links": {
+            "default": false,
+            "title": "Drop Self Links",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6750,7 +6755,7 @@
     },
     "/api/workspaces/{workspace_id}/scenario/links/annotate": {
       "post": {
-        "description": "State ``mirrorsLink`` on the links of a saved scenario that lack it and\nwhose two components the replica links (scenarios written before the\nplatform stated it). Nothing else in the file changes. ``save: false``\nonly reports what would be added.",
+        "description": "State ``mirrorsLink`` on the links of a saved scenario that lack it and\nwhose two components the replica links (scenarios written before the\nplatform stated it). Nothing else in the file changes. With\n``drop_self_links`` the links that run from a thing to itself are removed\ntoo, and the file is then written out again as a whole. ``save: false``\nonly reports what would change.",
         "operationId": "annotate_links_api_workspaces__workspace_id__scenario_links_annotate_post",
         "parameters": [
           {
