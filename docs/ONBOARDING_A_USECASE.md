@@ -135,7 +135,8 @@ dici_onto:RoadSegment a owl:Class ;
 #    THIS IS THE STEP PEOPLE MISS: the group class must be defined before you use it.
 dici_onto:RoadSegmentAttribute a owl:Class ;
     rdfs:subClassOf dici_onto:Attribute ; rdfs:label "Road Segment Attribute" ;
-    rdfs:comment "Typing marker grouping attributes that apply to a Road Segment"@en .
+    rdfs:comment "Groups the attributes of a Road Segment. A helper class, not a thing in itself."@en ;
+    dici_onto:isAttributeGroup true .
 
 # 3. each attribute — subclass of its KIND (Physical / Categorical / …) AND the group
 dici_onto:SegmentCapacity a owl:Class ;

@@ -14,7 +14,7 @@ from typing import Iterable, List, Dict, Tuple
 
 from backend.ontology_kinds import is_attribute_class, is_component_class
 from backend.ontology_scaffold import (
-    ensure_scaffold, local_name, own_category, own_general_predicate, specific_predicates_of,
+    ensure_scaffold, group_comment, local_name, own_category, own_general_predicate, specific_predicates_of,
 )
 
 dici_onto = Namespace("https://digicities.info/ontology#")
@@ -332,9 +332,12 @@ class ComponentMixin:
             renamed = rdflib.Graph()
             for prefix, ns in ext_graph.namespaces():
                 renamed.bind(prefix, ns)
+            old_label = next(iter(ext_graph.objects(old_uri, RDFS.label)), old)
             for s, p, o in ext_graph:
                 if p == RDFS.label and s in (old_uri, category):
                     continue                      # set below
+                if s == category and p == RDFS.comment and str(o) == group_comment(old_label):
+                    o = Literal(group_comment(new_label), lang="en")
                 renamed.add((rename.get(s, s), rename.get(p, p), rename.get(o, o)))
             renamed.add((new_uri, RDFS.label, Literal(new_label)))
             if category is not None:

@@ -1,6 +1,6 @@
 # Known limitations
 
-Applies to: **platform 0.6.0 plus the unreleased work on `main`** and **core ontology 0.11.0**.
+Applies to: **platform 0.6.0 plus the unreleased work on `main`** and **core ontology 0.11.1**.
 
 This is the one list of what Digicities does not do yet, or does not do well. Other pages
 link here instead of keeping their own list.
@@ -90,6 +90,16 @@ Impact: the Replica Builder stamps no unit on such a value given without one, so
 must state the unit.
 Since: platform 0.6.0 and core ontology 0.10.0.
 Status: open. State the unit in the data.
+
+**Attribute groups in older extensions are not marked.**
+What: every component class has a class that only groups its attributes (`HerbBedAttribute`).
+The core's groups, and groups the Ontology Manager makes from now on, carry
+`isAttributeGroup true` and a description for a reader. A group in a workspace extension
+written before this has neither until its component is next moved, linked or renamed.
+Impact: an ontology browser showing such an extension lists the group beside real concepts,
+with an empty box. Nothing in the platform reads the mark to decide anything.
+Since: platform 0.5.0 or earlier.
+Status: open.
 
 ## Scenarios and assumptions
 
@@ -212,6 +222,13 @@ Status: planned: make it an error. `owlrl` is in `requirements.txt`, so this onl
 an old image.
 
 ## Resolved
+
+### In the next platform release (unreleased) and core ontology 0.11.1
+
+- The 60 classes that only group attributes (`EnergyConverterAttribute`) read, in an ontology
+  browser, like concepts with no content, under a description written for developers. Each is
+  now marked `isAttributeGroup` and described in plain words; the Ontology Manager does the
+  same for the group of a new workspace class.
 
 ### In the next platform release (unreleased) and core ontology 0.11.0
 

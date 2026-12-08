@@ -392,3 +392,36 @@ def test_converter_links_values_by_the_declared_predicate(funcs, tmp_path):
     t1 = URIRef("https://x.org/p/WindTurbine/T1")
     assert {p for p, _ in data.predicate_objects(t1)} >= {DICI.hasTurbineHubHeightAttribute}
     assert (t1, DICI.hasWindTurbineHubHeightAttribute, None) not in data
+
+
+# -- a category says, in words and in a statement, that it only groups ----------
+
+def _group_comments(funcs, category) -> list:
+    return [str(c) for c in funcs.load_extension(EXT).objects(category, RDFS.comment)]
+
+
+def test_a_new_category_is_marked_as_a_group_and_described_for_a_reader(funcs):
+    """In an ontology browser a category looks like a concept with nothing in
+    it. It carries ``isAttributeGroup`` so a browser can set it apart, and a
+    sentence a newcomer can read."""
+    _ok(funcs.add_component(EXT, "Herb Bed", str(DICI.Storage)))
+    _ok(funcs.add_component(EXT, "Irrigation Valve", str(DICI.Storage)))
+    ext = funcs.load_extension(EXT)
+    herb, valve = (own_category(_view(funcs), DICI[n]) for n in ("HerbBed", "IrrigationValve"))
+    assert set(ext.subjects(DICI.isAttributeGroup, Literal(True))) == {herb, valve}
+    assert _group_comments(funcs, herb)[0].startswith("Groups the attributes of a Herb Bed. ")
+    assert _group_comments(funcs, valve)[0].startswith(
+        "Groups the attributes of an Irrigation Valve. ")
+    _clean(funcs, "HerbBed", "IrrigationValve")
+
+
+def test_the_group_description_follows_a_rename_and_goes_with_a_removal(funcs):
+    _ok(funcs.add_component(EXT, "Herb Bed", str(DICI.Storage)))
+    _ok(funcs.rename_component(EXT, str(DICI.HerbBed), "Orchard Row"))
+    category = own_category(_view(funcs), DICI.OrchardRow)
+    assert (category, DICI.isAttributeGroup, Literal(True)) in funcs.load_extension(EXT)
+    comments = _group_comments(funcs, category)
+    assert len(comments) == 1 and comments[0].startswith(
+        "Groups the attributes of an Orchard Row. "), comments
+    _ok(funcs.remove_component(EXT, str(DICI.OrchardRow)))
+    assert not list(funcs.load_extension(EXT).subjects(DICI.isAttributeGroup, None))

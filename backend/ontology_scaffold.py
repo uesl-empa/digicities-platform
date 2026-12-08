@@ -44,6 +44,9 @@ from backend.ontology_kinds import (
 ROOT_COMPONENT = DICI.Component
 ROOT_PREDICATE = DICI.hasComponentAttribute
 ROOT_CATEGORY = DICI.ComponentAttribute
+# States that a class is a category: it only groups attributes and describes
+# nothing itself, so an explorer or a term list can hide or grey it.
+GROUP_MARK = DICI.isAttributeGroup
 
 _KIND_CLASSES = frozenset(KIND_CLASS.values())
 _ROOTS = frozenset({DICI.Attribute, ROOT_CATEGORY})
@@ -267,6 +270,22 @@ def category_members_by_component(g: Graph) -> Dict[URIRef, List[URIRef]]:
 
 # -- writing ------------------------------------------------------------------
 
+def group_comment(component_label: str) -> str:
+    """The description a category is given when it is minted, for a reader who
+    meets the class in an ontology browser."""
+    label = " ".join(str(component_label).split())
+    article = "an" if label[:1].lower() in "aeiou" and label else "a"
+    return (f"Groups the attributes of {article} {label}. A helper class, not a thing "
+            "in itself: it lets one query find every attribute of this component type.")
+
+
+def _label(view: Graph, write: Graph, x: URIRef) -> str:
+    for g in (write, view):
+        for label in g.objects(x, RDFS.label):
+            return str(label)
+    return local_name(x)
+
+
 def _declared(g: Graph, term: URIRef) -> bool:
     return (term, None, None) in g
 
@@ -327,6 +346,9 @@ def ensure_scaffold(view: Graph, write: Graph, x: URIRef) -> Tuple[URIRef, URIRe
         else:
             write.add((category, RDF.type, OWL.Class))
             write.add((category, RDFS.label, Literal(f"{name} Attribute")))
+            write.add((category, RDFS.comment,
+                       Literal(group_comment(_label(view, write, x)), lang="en")))
+        write.add((category, GROUP_MARK, Literal(True)))
         write.add((general, RDFS.range, category))
     if (category, RDFS.subClassOf, parent_category) not in view:
         _set_only_super(write, category, RDFS.subClassOf, parent_category)
