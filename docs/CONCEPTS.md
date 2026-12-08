@@ -155,8 +155,11 @@ link from a scenario to a component states membership and mirrors nothing.
 
 - **Written by:** the platform, whenever a scenario is built
   (`POST .../scenario/build`, the agent, a variant copies its parent's). It
-  looks for a `linksComponent` sub-property the replica states directly between
-  the two components, in either direction.
+  looks for a property the replica states between the two, in either
+  direction: a `linksComponent` sub-property between two components, the
+  attribute property between a component and its attribute. An instance also
+  has the connections of the catalogue entry it is derived from (a hub
+  technology has the flows of its technology type).
 - **Read with:** `GET .../scenario/links?name=<file>`, which also says where
   the scenario and the replica no longer agree.
 - **Older scenarios:** `POST .../scenario/links/annotate` adds the line to a

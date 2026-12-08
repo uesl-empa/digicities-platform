@@ -116,13 +116,14 @@ Impact: a what-if on a curve or a series needs a scenario written by hand.
 Since: platform 0.6.0.
 Status: open.
 
-**A link counts as real only when the replica states it directly.**
-What: a scenario's `ComponentLink` names the link of the replica it restates (`mirrorsLink`);
-one without it is assumed for the scenario. The platform looks for a `linksComponent`
-sub-property stated between exactly those two components. A link over two steps (a building
-in a site in a region, linked region to building) is therefore listed as assumed. Scenarios
-saved before this say nothing until `POST .../scenario/links/annotate` is run on them, so
-their links are all listed as assumed, each with the note that the replica states the link.
+**A link counts as real only when the replica connects its two ends in one step.**
+What: a scenario's `ComponentLink` names the property of the replica it restates
+(`mirrorsLink`); one without it is assumed for the scenario. The platform looks for a property
+stated between exactly those two, or between one of them and the catalogue entry the other is
+derived from. A link over two other steps (a building in a site in a region, linked region to
+building) is listed as assumed. Scenarios saved before this say nothing until
+`POST .../scenario/links/annotate` is run on them, so their links are listed as assumed, each
+with the note that the replica connects the two.
 Impact: "which links of this scenario are assumptions?" is only answered correctly for
 scenarios built or annotated since. Nothing stops a model run on an assumed link.
 Since: the next platform release (unreleased) and core ontology 0.11.0.

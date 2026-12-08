@@ -3,16 +3,19 @@
 
 """Which links of a scenario exist outside it.
 
-The replica connects components with ``linksComponent`` sub-properties
-(``MFH_1 locatedIn TownCentre``): links that exist in the world. A scenario
-connects them with ``ComponentLink`` nodes, which may restate such a link or
+The replica connects things with properties: two components with a
+``linksComponent`` sub-property (``MFH_1 locatedIn TownCentre``), a component
+and its attribute with an attribute property. An instance also has the
+connections of the catalogue entry it is derived from. A scenario connects
+things with ``ComponentLink`` nodes, which may restate such a connection or
 state one the replica does not hold. A ComponentLink that restates one says
-so with ``mirrorsLink <the property>``; one between two components without
-it is assumed for the scenario.
+so with ``mirrorsLink <the property>``; one without it is assumed for the
+scenario.
 
-One function decides what a link mirrors (:func:`mirrored_link`). Every writer
-states it through :func:`annotate_text`, and :func:`classify_links` compares
-what a saved scenario states with what the replica holds now.
+One function decides how the replica connects two things
+(:func:`stated_connections`). Every writer states it through
+:func:`annotate_text`, and :func:`classify_links` compares what a saved
+scenario states with what the replica holds now.
 """
 from __future__ import annotations
 
@@ -28,35 +31,72 @@ from backend.ontology_kinds import core_graph, is_scenario_class, is_subproperty
 DICI = Namespace("https://digicities.info/ontology#")
 
 
-def mirrored_link(view, replica: Graph, source: URIRef, target: URIRef) -> Optional[URIRef]:
-    """The ``linksComponent`` sub-property the replica states between
-    ``source`` and ``target``, in either direction, or None.
+def _catalogue_entries(view, replica: Graph, node: URIRef) -> list:
+    """The catalogue entries ``node`` is derived from."""
+    return sorted({o for p, o in replica.predicate_objects(node)
+                   if isinstance(p, URIRef) and isinstance(o, URIRef)
+                   and is_subproperty_of(view, p, DICI.derivedFromCatalogue)}, key=str)
 
-    When it states several, a named property wins over ``linksComponent``
-    itself, then one that runs from ``source`` to ``target`` over one that
-    runs back, then the first by IRI."""
+
+def stated_connections(view, replica: Graph, source: URIRef, target: URIRef) -> list:
+    """Every way the replica connects ``source`` and ``target``, best first, as
+    ``(property, through)``.
+
+    A connection is a property stated between the two in either direction. An
+    instance also has the connections of the catalogue entry it is derived
+    from; ``through`` is then that entry, else None. Best first: stated
+    between the two themselves, a ``linksComponent`` sub-property, the more
+    specific of two properties one of which is under the other, the one
+    running from ``source`` to ``target``, then by IRI."""
+    if source == target:
+        return []
+    of_source = _catalogue_entries(view, replica, source)
+    of_target = _catalogue_entries(view, replica, target)
+    ends = [(source, target, None)]
+    ends += [(c, target, c) for c in of_source if c != target]
+    ends += [(source, c, c) for c in of_target if c != source]
+    ends += [(a, b, a) for a in of_source for b in of_target if a != b]
     found = []
-    for backwards, (s, o) in enumerate(((source, target), (target, source))):
-        for p in replica.predicates(s, o):
-            if isinstance(p, URIRef) and is_subproperty_of(view, p, DICI.linksComponent):
-                found.append((p == DICI.linksComponent, backwards, str(p), p))
-    return min(found)[3] if found else None
+    for s, o, through in ends:
+        for backwards, (a, b) in enumerate(((s, o), (o, s))):
+            found += [(p, through, backwards) for p in replica.predicates(a, b)
+                      if isinstance(p, URIRef)]
+    props = {p for p, _, _ in found}
+
+    def rank(item) -> tuple:
+        p, through, backwards = item
+        general = any(q != p and is_subproperty_of(view, q, p) for q in props)
+        return (through is not None, not is_subproperty_of(view, p, DICI.linksComponent),
+                general, backwards, str(p), str(through or ""))
+
+    out = []
+    for p, through, _ in sorted(found, key=rank):
+        if (p, through) not in out:
+            out.append((p, through))
+    return out
 
 
-def _states(replica: Graph, prop: URIRef, source: URIRef, target: URIRef) -> bool:
-    return (source, prop, target) in replica or (target, prop, source) in replica
+def mirrored_link(view, replica: Graph, source: URIRef, target: URIRef) -> Optional[URIRef]:
+    """The property a link between ``source`` and ``target`` mirrors: the best
+    of :func:`stated_connections`, or None when the replica connects them by
+    nothing."""
+    held = stated_connections(view, replica, source, target)
+    return held[0][0] if held else None
 
 
 def classify_links(scenario_graph: Graph, replica: Graph, scenario: URIRef,
                    *, ontology_graph: Optional[Graph] = None) -> list:
     """One entry per ComponentLink of ``scenario``, ordered by IRI:
-    ``{"link", "source", "target", "kind", "mirrors", "in_replica", "problem"}``.
+    ``{"link", "source", "target", "kind", "mirrors", "in_replica", "through",
+    "problem"}``.
 
     ``kind`` is what the scenario states: ``membership`` (from the scenario to
     a component), ``real`` (the link names what it mirrors) or ``assumed``.
-    ``in_replica`` is what the replica holds between the two now. ``problem``
-    says where the two disagree: the link names a property the replica does
-    not state between them, or the replica states one the link does not name."""
+    ``in_replica`` is the property by which the replica connects the two now,
+    and ``through`` the catalogue entry it is inherited from, if any.
+    ``problem`` says where the two disagree: the link names a property the
+    replica does not connect them by, or the replica connects them and the
+    link does not say so. A link from a thing to itself is a problem too."""
     scn = scenario_graph
     view = ReadOnlyGraphAggregate(
         [g for g in (scn, replica, ontology_graph) if g is not None] + [core_graph()])
@@ -71,7 +111,7 @@ def classify_links(scenario_graph: Graph, replica: Graph, scenario: URIRef,
                          if isinstance(o, URIRef)), key=str)
         entry = {"link": str(link), "source": str(source), "target": str(target),
                  "mirrors": str(stated[0]) if stated else None,
-                 "in_replica": None, "problem": None}
+                 "in_replica": None, "through": None, "problem": None}
         if source == scenario or any(is_scenario_class(view, t)
                                      for t in scn.objects(source, RDF.type)):
             entry["kind"] = "membership"
@@ -80,15 +120,19 @@ def classify_links(scenario_graph: Graph, replica: Graph, scenario: URIRef,
                                     "and mirrors nothing")
             out.append(entry)
             continue
-        held = mirrored_link(view, replica, source, target)
-        entry["in_replica"] = str(held) if held is not None else None
+        held = stated_connections(view, replica, source, target)
+        if held:
+            entry["in_replica"] = str(held[0][0])
+            entry["through"] = str(held[0][1]) if held[0][1] is not None else None
         entry["kind"] = "real" if stated else "assumed"
-        wrong = [p for p in stated if not _states(replica, p, source, target)]
-        if wrong:
-            entry["problem"] = (f"the link says it mirrors {wrong[0]}, which the replica does "
-                                "not state between the two")
-        elif held is not None and not stated:
-            entry["problem"] = (f"the replica states {held} between the two; the link does "
+        wrong = [p for p in stated if p not in {q for q, _ in held}]
+        if source == target:
+            entry["problem"] = "the link runs from a thing to itself"
+        elif wrong:
+            entry["problem"] = (f"the link says it mirrors {wrong[0]}, by which the replica "
+                                "does not connect the two")
+        elif held and not stated:
+            entry["problem"] = (f"the replica connects the two by {held[0][0]}; the link does "
                                 "not say so")
         out.append(entry)
     return out
@@ -97,8 +141,8 @@ def classify_links(scenario_graph: Graph, replica: Graph, scenario: URIRef,
 def annotate_text(ttl_text: str, replica: Graph,
                   *, ontology_graph: Optional[Graph] = None) -> tuple:
     """``(ttl, added)``: the scenario Turtle with ``mirrorsLink`` stated on
-    every ComponentLink that has none and whose two components the replica
-    links. ``added`` lists ``{"link", "mirrors"}``. A link that already names
+    every ComponentLink that has none and whose two ends the replica
+    connects. ``added`` lists ``{"link", "mirrors"}``. A link that already names
     what it mirrors is left as written; the text is returned unchanged when
     nothing is added."""
     scn = Graph().parse(data=ttl_text, format="turtle")
@@ -178,4 +222,5 @@ def annotate_scenario_file(storage, scenario_file: str, *, save: bool = True) ->
 
 
 __all__ = ["annotate_for_workspace", "annotate_scenario_file", "annotate_text",
-           "classify_links", "mirrored_link", "mirrors_block", "scenario_links"]
+           "classify_links", "mirrored_link", "mirrors_block", "scenario_links",
+           "stated_connections"]
