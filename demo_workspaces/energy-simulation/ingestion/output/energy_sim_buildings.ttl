@@ -5,6 +5,7 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 <https://digicities.info/proj/energy-simulation/Building/MFH_1> a dici_onto:Building ;
+    dici_onto:locatedIn <https://digicities.info/proj/energy-simulation/Location/TownCentre> ;
     rdfs:label "MFH_1" ;
     dici_onto:hasAttribute <https://digicities.info/proj/energy-simulation/Building/MFH_1/BuildingAge>,
         <https://digicities.info/proj/energy-simulation/Building/MFH_1/DHWSupply>,
@@ -21,6 +22,7 @@
     dici_onto:sourceType "ingestion" .
 
 <https://digicities.info/proj/energy-simulation/Building/Office_1> a dici_onto:Building ;
+    dici_onto:locatedIn <https://digicities.info/proj/energy-simulation/Location/TownCentre> ;
     rdfs:label "Office_1" ;
     dici_onto:hasAttribute <https://digicities.info/proj/energy-simulation/Building/Office_1/BuildingAge>,
         <https://digicities.info/proj/energy-simulation/Building/Office_1/DHWSupply>,
@@ -37,6 +39,7 @@
     dici_onto:sourceType "ingestion" .
 
 <https://digicities.info/proj/energy-simulation/Building/SFH_1> a dici_onto:Building ;
+    dici_onto:locatedIn <https://digicities.info/proj/energy-simulation/Location/TownCentre> ;
     rdfs:label "SFH_1" ;
     dici_onto:hasAttribute <https://digicities.info/proj/energy-simulation/Building/SFH_1/BuildingAge>,
         <https://digicities.info/proj/energy-simulation/Building/SFH_1/DHWSupply>,
@@ -53,6 +56,7 @@
     dici_onto:sourceType "ingestion" .
 
 <https://digicities.info/proj/energy-simulation/Building/SFH_old> a dici_onto:Building ;
+    dici_onto:locatedIn <https://digicities.info/proj/energy-simulation/Location/TownCentre> ;
     rdfs:label "SFH_old" ;
     dici_onto:hasAttribute <https://digicities.info/proj/energy-simulation/Building/SFH_old/BuildingAge>,
         <https://digicities.info/proj/energy-simulation/Building/SFH_old/DHWSupply>,

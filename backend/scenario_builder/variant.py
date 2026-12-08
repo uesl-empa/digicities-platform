@@ -386,6 +386,18 @@ def write_variant(storage, based_on_file: str, scenario_name: str, workspace_id:
             "based_on": str(parent), "changes": changes, "skipped_files": skipped}
 
 
+def load_turtle(storage, pattern: str, skipped: list) -> Graph:
+    """The workspace files matching ``pattern`` as one graph. A file that does
+    not parse is left out and added to ``skipped`` with the reason."""
+    g = Graph()
+    for path in storage.glob(pattern):
+        try:
+            g.parse(data=storage.read_text(path), format="turtle")
+        except (OSError, SyntaxError, ValueError) as exc:
+            skipped.append({"file": path, "error": f"{type(exc).__name__}: {exc}"})
+    return g
+
+
 def _workspace_graphs(storage, scenario_file: str, skipped: list) -> tuple:
     """``(scenario, scenarios graph, replica graph)`` for the saved scenario
     ``scenarios/<scenario_file>`` of the workspace behind ``storage``. Files
@@ -398,17 +410,9 @@ def _workspace_graphs(storage, scenario_file: str, skipped: list) -> tuple:
     if not declared:
         raise VariantError(f"{scenario_file} declares no scenario.")
 
-    def _load(pattern: str) -> Graph:
-        g = Graph()
-        for path in storage.glob(pattern):
-            try:
-                g.parse(data=storage.read_text(path), format="turtle")
-            except (OSError, SyntaxError, ValueError) as exc:
-                skipped.append({"file": path, "error": f"{type(exc).__name__}: {exc}"})
-        return g
-
-    scn = _load("scenarios/*.ttl") if storage.exists("scenarios") else Graph()
-    rep = _load("ingestion/output/*.ttl") if storage.exists("ingestion/output") else Graph()
+    scn = load_turtle(storage, "scenarios/*.ttl", skipped) if storage.exists("scenarios") else Graph()
+    rep = (load_turtle(storage, "ingestion/output/*.ttl", skipped)
+           if storage.exists("ingestion/output") else Graph())
     return declared[0], scn, rep
 
 
@@ -478,5 +482,5 @@ def list_overridable(storage, scenario_file: str) -> dict:
     return {"scenario_uri": str(scenario), "components": components, "skipped_files": skipped}
 
 
-__all__ = ["VariantError", "build_variant_ttl", "list_overridable", "overridable_attributes",
-           "write_variant"]
+__all__ = ["VariantError", "build_variant_ttl", "list_overridable", "load_turtle",
+           "overridable_attributes", "write_variant"]

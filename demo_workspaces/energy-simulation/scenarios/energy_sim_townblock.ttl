@@ -39,3 +39,11 @@
     dici_onto:hasInputEntity <https://digicities.info/proj/energy-simulation/Location/TownCentre> ;
     dici_onto:linksInputyEntityTo <https://digicities.info/proj/energy-simulation/Building/Office_1> .
 
+# What these links mirror: the link the replica states between the same components.
+@prefix dici_onto: <https://digicities.info/ontology#> .
+
+<https://digicities.info/proj/energy-simulation/EnergySimTownBlock/ComponentLink_2> dici_onto:mirrorsLink dici_onto:locatedIn .
+
+<https://digicities.info/proj/energy-simulation/EnergySimTownBlock/ComponentLink_3> dici_onto:mirrorsLink dici_onto:locatedIn .
+
+<https://digicities.info/proj/energy-simulation/EnergySimTownBlock/ComponentLink_4> dici_onto:mirrorsLink dici_onto:locatedIn .

@@ -4,6 +4,12 @@ All notable changes to the Digicities platform are recorded here. The project fo
 
 ## [Unreleased]
 
+### Added
+- **A scenario says which of its links are real.** A `ComponentLink` between two components the replica links now states `mirrorsLink <the property>` (core ontology 0.11.0); one without it is assumed for the scenario. `POST .../scenario/build` writes it, looking for a `linksComponent` sub-property the replica states between the two, in either direction; a variant keeps its parent's. `GET .../scenario/links?name=` lists a saved scenario's links as `membership`, `real` or `assumed` and says where the scenario and the replica disagree. `POST .../scenario/links/annotate` adds the line to a scenario saved before this and changes nothing else. The payload a model receives is the same either way. The bundled demo's replica now states that its buildings stand in the town centre, and its scenarios say so.
+
+### Changed
+- **Core ontology 0.11.0** is vendored: it adds `mirrorsLink` and corrects the description of `linkType`.
+
 ### Fixed
 - **The API states the platform's version.** Its description (`/openapi.json`, `/docs`) said 0.1.0 whatever the release; it now says the release's version, and the version test covers it.
 

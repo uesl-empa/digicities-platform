@@ -221,6 +221,49 @@ def push(req: PushReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, An
     return {"ok": ok, "status_code": status, "name": req.name}
 
 
+@router.get("/links")
+def links(name: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
+    """The links of the saved scenario ``name``, each with what it is:
+    ``membership`` (scenario to component), ``real`` (it names the link of the
+    replica it mirrors, ``mirrors``) or ``assumed`` (it exists only in this
+    scenario). ``in_replica`` is what the replica holds between the two now,
+    and ``problem`` says where that and the scenario disagree."""
+    from backend.scenario_builder.link_origin import scenario_links
+
+    try:
+        return scenario_links(ws_storage(ctx), name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class AnnotateReq(BaseModel):
+    name: str
+    save: bool = True
+
+
+@router.post("/links/annotate")
+def annotate_links(req: AnnotateReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str, Any]:
+    """State ``mirrorsLink`` on the links of a saved scenario that lack it and
+    whose two components the replica links (scenarios written before the
+    platform stated it). Nothing else in the file changes. ``save: false``
+    only reports what would be added."""
+    from backend.scenario_builder.link_origin import annotate_scenario_file
+    from backend.scenario_builder.publish import push_scenario_to_graph
+
+    try:
+        out = annotate_scenario_file(ws_storage(ctx), req.name, save=req.save)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    out["pushed"] = False
+    if out["saved"]:
+        try:
+            out["pushed"] = bool(push_scenario_to_graph(graph_client(ctx), out["ttl"])[0])
+        except Exception as exc:  # debt-ok: the file is saved; the graph copy is reported
+            out["push_error"] = f"{type(exc).__name__}: {exc}"
+    out["chars"] = len(out.pop("ttl"))
+    return out
+
+
 class Override(BaseModel):
     # The attribute's IRI; or, with ``component``, the attribute's class name.
     attribute: str
@@ -576,6 +619,11 @@ def build(spec: ScenarioSpec, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[
             spec.scenario_name, ctx.id, comps, links,
             service_name=spec.service_name, description=spec.description,
         )
+    # Each link between two components the replica links says which link it mirrors.
+    from backend.scenario_builder.link_origin import annotate_for_workspace
+
+    ttl, mirrored, skipped = annotate_for_workspace(ws_storage(ctx), ttl)
+    warnings.extend(f"{e['file']}: {e['error']}; its links were not seen" for e in skipped)
     saved = None
     if spec.save:
         d = ws_root(ctx) / "scenarios"
@@ -583,4 +631,5 @@ def build(spec: ScenarioSpec, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[
         path = d / f"{_safe(spec.scenario_name)}.ttl"
         path.write_text(ttl, encoding="utf-8")
         saved = path.name
-    return {"ttl": ttl, "chars": len(ttl), "saved": saved, "warnings": warnings}
+    return {"ttl": ttl, "chars": len(ttl), "saved": saved, "warnings": warnings,
+            "mirrored": len(mirrored)}

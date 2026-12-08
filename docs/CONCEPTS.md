@@ -141,6 +141,29 @@ the thin one with every referenced value filled in from the replica.
   names a saved scenario and the attributes to override, and keeps that
   scenario's components and links.
 
+### Real and assumed links
+
+The replica links components with named properties under `linksComponent`
+(`MFH_1 locatedIn TownCentre`): links that exist in the world. A scenario links
+them with `ComponentLink` nodes, which decide what a model receives. A
+`ComponentLink` may restate a link of the replica or connect two components
+the replica does not connect, as a what-if.
+
+A `ComponentLink` that restates one says which: `mirrorsLink locatedIn`. One
+between two components without that line is **assumed** for the scenario. The
+link from a scenario to a component states membership and mirrors nothing.
+
+- **Written by:** the platform, whenever a scenario is built
+  (`POST .../scenario/build`, the agent, a variant copies its parent's). It
+  looks for a `linksComponent` sub-property the replica states directly between
+  the two components, in either direction.
+- **Read with:** `GET .../scenario/links?name=<file>`, which also says where
+  the scenario and the replica no longer agree.
+- **Older scenarios:** `POST .../scenario/links/annotate` adds the line to a
+  saved scenario and changes nothing else.
+
+A model receives the same payload whether a link is real or assumed.
+
 ### Assumption
 
 An assumption is a reason for changing values in a scenario, for example "all

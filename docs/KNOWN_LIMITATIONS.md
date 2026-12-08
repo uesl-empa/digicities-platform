@@ -1,6 +1,6 @@
 # Known limitations
 
-Applies to: **platform 0.6.0** and **core ontology 0.10.0**.
+Applies to: **platform 0.6.0 plus the unreleased work on `main`** and **core ontology 0.11.0**.
 
 This is the one list of what Digicities does not do yet, or does not do well. Other pages
 link here instead of keeping their own list.
@@ -116,6 +116,18 @@ Impact: a what-if on a curve or a series needs a scenario written by hand.
 Since: platform 0.6.0.
 Status: open.
 
+**A link counts as real only when the replica states it directly.**
+What: a scenario's `ComponentLink` names the link of the replica it restates (`mirrorsLink`);
+one without it is assumed for the scenario. The platform looks for a `linksComponent`
+sub-property stated between exactly those two components. A link over two steps (a building
+in a site in a region, linked region to building) is therefore listed as assumed. Scenarios
+saved before this say nothing until `POST .../scenario/links/annotate` is run on them, so
+their links are all listed as assumed, each with the note that the replica states the link.
+Impact: "which links of this scenario are assumptions?" is only answered correctly for
+scenarios built or annotated since. Nothing stops a model run on an assumed link.
+Since: the next platform release (unreleased) and core ontology 0.11.0.
+Status: open.
+
 ## Data and onboarding
 
 **The onboarding agent's mapping proposals vary between runs.**
@@ -199,6 +211,13 @@ Status: planned: make it an error. `owlrl` is in `requirements.txt`, so this onl
 an old image.
 
 ## Resolved
+
+### In the next platform release (unreleased) and core ontology 0.11.0
+
+- A scenario could not say which of its links exist in the replica and which it assumes:
+  `linkType` held `scenario_automatic` for nearly every link. A `ComponentLink` now names the
+  link it restates (`mirrorsLink`), written by the platform at build time and listed by
+  `GET .../scenario/links`.
 
 ### In platform 0.6.0 and core ontology 0.10.0
 

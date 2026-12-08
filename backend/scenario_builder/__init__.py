@@ -36,7 +36,7 @@ from typing import Optional, Sequence, Union
 DICI_NS = "https://digicities.info/ontology#"
 
 Component = Union[str, dict]          # a URI, or {"uri":.., "type"?:.., "label"?:..}
-Link = Union[tuple, list, dict]       # (source, target) or {"source":.., "target":.., "link_type"?:..}
+Link = Union[tuple, list, dict]       # (source, target) or {"source":.., "target":.., "link_type"?:.., "mirrors"?:..}
 
 
 def scenario_uri_for(workspace_id: str, scenario_name: str) -> str:
@@ -71,10 +71,14 @@ def build_scenario_ttl(
             ``<uri> dici_onto:usedInScenario <scenario>``) or a dict
             ``{"uri":.., "type"?:.., "label"?:..}`` (also re-declares the class/label).
         links: directed edges as ``(source_uri, target_uri)`` tuples or
-            ``{"source":.., "target":.., "link_type"?:..}`` dicts. Each becomes a
-            ``dici_onto:ComponentLink`` with ``hasInputEntity=source`` and
-            ``linksInputyEntityTo=target``. Attach a top-level component to the
-            scenario by using the scenario IRI as the source.
+            ``{"source":.., "target":.., "link_type"?:.., "mirrors"?:..}`` dicts.
+            Each becomes a ``dici_onto:ComponentLink`` with
+            ``hasInputEntity=source`` and ``linksInputyEntityTo=target``. Attach a
+            top-level component to the scenario by using the scenario IRI as the
+            source. ``mirrors`` names the ``linksComponent`` sub-property the
+            replica states between the two (its IRI or its ``dici_onto:`` name),
+            written as ``mirrorsLink``; ``link_origin.annotate_text`` states it
+            for every link that leaves it out.
         service_name: If set, records ``dici_onto:builtForService`` so the API
             submission convert tab can match this scenario to that service.
         description: Optional ``dcterms:description``.
@@ -121,9 +125,12 @@ def build_scenario_ttl(
     lines.append("")
 
     # Links → dici_onto:ComponentLink (drives the nested payload in conversion).
+    stated: list = []      # (link, the property it mirrors), as the caller gave them
     for i, link in enumerate(links, start=1):
+        mirrors = None
         if isinstance(link, dict):
             src, tgt, lt = link["source"], link["target"], link.get("link_type", link_type)
+            mirrors = link.get("mirrors")
         else:
             src, tgt, lt = link[0], link[1], link_type
         lines += [
@@ -131,9 +138,20 @@ def build_scenario_ttl(
             f"    dici_onto:hasInputEntity <{src}> ;",
             f"    dici_onto:linksInputyEntityTo <{tgt}> ;",
             f'    dici_onto:linkType "{_esc(lt)}" ;',
+        ]
+        if mirrors:
+            stated.append((f"{sc}/ComponentLink_{i}", mirrors))
+        lines += [
             f"    dici_onto:usedInScenario <{sc}> .",
             "",
         ]
+    if stated:
+        from rdflib import Namespace
+
+        from backend.scenario_builder.link_origin import mirrors_block
+        dici = Namespace(DICI_NS)
+        lines.append(mirrors_block(
+            [(link, m if "://" in str(m) else dici[str(m)]) for link, m in stated]))
     return "\n".join(lines)
 
 

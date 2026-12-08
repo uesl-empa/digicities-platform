@@ -133,6 +133,54 @@ def test_a_converted_scenario_reaches_the_service_and_its_result_is_kept(client,
     assert results, "the result of the run is not listed"
 
 
+def test_a_built_scenario_says_which_of_its_links_are_real(client):
+    """The replica says the buildings stand in the town centre and nothing
+    about one building feeding another. A scenario built with both links
+    states which one it mirrors; the other is an assumption of the scenario.
+    What a link is does not change what the model receives."""
+    p = "https://digicities.info/proj/energy-simulation"
+    town, mfh, sfh = f"{p}/Location/TownCentre", f"{p}/Building/MFH_1", f"{p}/Building/SFH_1"
+    spec = {"scenario_name": "E2E links", "service_name": "demo_energy_simulator",
+            "components": [{"uri": town, "type": "Location"}, {"uri": mfh, "type": "Building"},
+                           {"uri": sfh, "type": "Building"}],
+            "links": [{"source": "scenario", "target": town, "link_type": "scenario_automatic"},
+                      {"source": town, "target": mfh}, {"source": town, "target": sfh},
+                      {"source": mfh, "target": sfh}]}
+    r = client.post(f"{B}/scenario/build", json=spec)
+    assert r.status_code == 200, r.text
+    saved = r.json()["saved"]
+    try:
+        assert r.json()["mirrored"] == 2
+        answer = client.get(f"{B}/scenario/links", params={"name": saved}).json()
+        listed = answer["links"]
+        located = "https://digicities.info/ontology#locatedIn"
+        assert sorted((e["source"], e["target"], e["kind"], e["mirrors"]) for e in listed) == sorted([
+            (answer["scenario_uri"], town, "membership", None),
+            (town, mfh, "real", located), (town, sfh, "real", located),
+            (mfh, sfh, "assumed", None)])
+        assert [e["problem"] for e in listed] == [None] * 4
+        # Already said: nothing is added a second time.
+        again = client.post(f"{B}/scenario/links/annotate", json={"name": saved})
+        assert again.status_code == 200 and again.json()["added"] == [] and not again.json()["saved"]
+        # The model gets both buildings under the location, as from any scenario.
+        r = client.post(f"{B}/submission/convert",
+                        json={"template_file": TEMPLATE, "scenario_file": saved})
+        assert r.status_code == 200, r.text
+        assert not r.json()["validation"].get("errors"), r.json()["validation"]["errors"]
+        assert len(r.json()["payload"]["scenario_data"]["location"][0]["buildings"]) == 2
+    finally:
+        assert client.delete(f"{B}/scenario", params={"name": saved}).status_code == 200
+    assert client.get(f"{B}/scenario/links", params={"name": saved}).status_code == 404
+
+
+def test_the_bundled_scenarios_say_which_links_are_real(client):
+    """Every link between two components of the demo names what it mirrors."""
+    for scenario in SCENARIOS:
+        listed = client.get(f"{B}/scenario/links", params={"name": scenario}).json()["links"]
+        assert listed and not [e for e in listed if e["problem"]], (scenario, listed)
+        assert {e["kind"] for e in listed} == {"membership", "real"}
+
+
 def test_a_variant_overrides_values_and_the_payload_carries_them(client, stack):
     """A scenario based on a saved one: its overrides reach the payload, what
     it does not override is inherited, and the scenario it is based on is

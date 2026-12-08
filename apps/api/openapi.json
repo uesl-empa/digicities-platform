@@ -118,6 +118,24 @@
         "title": "AddNamedIndividual",
         "type": "object"
       },
+      "AnnotateReq": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "save": {
+            "default": true,
+            "title": "Save",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "AnnotateReq",
+        "type": "object"
+      },
       "ApiKeyBody": {
         "properties": {
           "key": {
@@ -6669,6 +6687,119 @@
           }
         },
         "summary": "Link Suggestions",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/scenario/links": {
+      "get": {
+        "description": "The links of the saved scenario ``name``, each with what it is:\n``membership`` (scenario to component), ``real`` (it names the link of the\nreplica it mirrors, ``mirrors``) or ``assumed`` (it exists only in this\nscenario). ``in_replica`` is what the replica holds between the two now,\nand ``problem`` says where that and the scenario disagree.",
+        "operationId": "links_api_workspaces__workspace_id__scenario_links_get",
+        "parameters": [
+          {
+            "description": "workspace id",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "workspace id",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Links Api Workspaces  Workspace Id  Scenario Links Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Links",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/scenario/links/annotate": {
+      "post": {
+        "description": "State ``mirrorsLink`` on the links of a saved scenario that lack it and\nwhose two components the replica links (scenarios written before the\nplatform stated it). Nothing else in the file changes. ``save: false``\nonly reports what would be added.",
+        "operationId": "annotate_links_api_workspaces__workspace_id__scenario_links_annotate_post",
+        "parameters": [
+          {
+            "description": "workspace id",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "workspace id",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnotateReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Annotate Links Api Workspaces  Workspace Id  Scenario Links Annotate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Annotate Links",
         "tags": [
           "scenario"
         ]
