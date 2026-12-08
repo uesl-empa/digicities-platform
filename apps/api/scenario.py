@@ -295,13 +295,15 @@ def variant(spec: VariantSpec, ctx: WorkspaceContext = Depends(get_ctx)) -> dict
     400 says which one and why."""
     from backend.graphdb.queries.scenarios import ScenarioMaterializationError
     from backend.scenario_builder.publish import push_scenario_to_graph
-    from backend.scenario_builder.variant import VariantError, write_variant
+    from backend.scenario_builder.variant import (
+        VariantError, scenario_filename, write_variant,
+    )
 
     try:
         out = write_variant(
             ws_storage(ctx), spec.based_on, spec.scenario_name, ctx.id,
             [o.model_dump() for o in spec.overrides],
-            filename=f"{_safe(spec.scenario_name)}.ttl",
+            filename=scenario_filename(spec.scenario_name),
             description=spec.description, assumption=spec.assumption, save=spec.save)
     except ScenarioMaterializationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

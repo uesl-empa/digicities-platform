@@ -33,6 +33,7 @@ workspace:
 """
 from __future__ import annotations
 
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
@@ -358,6 +359,11 @@ def build_variant_ttl(scenario_graph: Graph, replica_graph: Graph, based_on: str
     return out.serialize(format="turtle"), changes
 
 
+def scenario_filename(scenario_name: str) -> str:
+    """The file a scenario of this name is saved as, under ``scenarios/``."""
+    return (re.sub(r"[^A-Za-z0-9_.-]", "_", scenario_name.strip()) or "scenario") + ".ttl"
+
+
 def write_variant(storage, based_on_file: str, scenario_name: str, workspace_id: str,
                   overrides: list, *, filename: str, description: Optional[str] = None,
                   assumption: Optional[str] = None, save: bool = True) -> dict:
@@ -483,4 +489,4 @@ def list_overridable(storage, scenario_file: str) -> dict:
 
 
 __all__ = ["VariantError", "build_variant_ttl", "list_overridable", "load_turtle",
-           "overridable_attributes", "write_variant"]
+           "overridable_attributes", "scenario_filename", "write_variant"]

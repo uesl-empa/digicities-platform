@@ -120,8 +120,10 @@ nodes.
 What: `POST .../scenario/variant` replaces a number, a text or a category. A curve, a time
 series or a date is refused. A value is given in the attribute's own unit; a variant cannot
 change the unit. `GET .../scenario/overridable` lists what a variant may override; the
-website's Scenario Builder has a tab for it ("Make a Variant"). The agent has no chat
-command for it yet.
+website's Scenario Builder has a tab for it ("Make a Variant"). In the agent's chat,
+`show changeable <scenario>` lists the values and
+`variant <scenario> as <name>: Component.Attribute = value` writes the variant; there a
+component is named by its label, so two components with the same label cannot be told apart.
 Impact: a what-if on a curve or a series needs a scenario written by hand.
 Since: platform 0.6.0.
 Status: open.
