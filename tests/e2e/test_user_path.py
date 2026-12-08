@@ -277,6 +277,43 @@ def test_the_smoke_check_passes_on_a_healthy_workspace_and_leaves_no_chat(client
     assert client.get(f"{B}/agent/chats").json() == chats_before
 
 
+def test_an_older_scenario_is_brought_up_to_date_by_the_tracked_command(client, stack, repo_root):
+    """A scenario saved before links said what they mirror: the command reports
+    it without changing it, and with ``write`` records what the replica holds."""
+    import importlib.util
+    import sys
+
+    sys.path.insert(0, str(repo_root / "scripts"))
+    spec = importlib.util.spec_from_file_location(
+        "annotate_scenario_links", repo_root / "scripts" / "annotate_scenario_links.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    api = tool.Api("http://testserver", request=client.request)
+
+    current = (stack.root / "scenarios" / SCENARIOS[0]).read_text(encoding="utf-8")
+    older = current.split("# What these links mirror", 1)[0].replace(
+        "EnergySimBaseline", "EnergySimOlder")
+    assert "mirrorsLink" not in older
+    path = stack.root / "scenarios" / "older.ttl"
+    path.write_text(older, encoding="utf-8")
+    try:
+        report = tool.annotate_workspace(api, WS_ID, write=False)
+        assert report["fail"] == [] and report["recorded"] == 1 and report["assumed"] == []
+        assert path.read_text(encoding="utf-8") == older           # report only
+
+        report = tool.annotate_workspace(api, WS_ID, write=True)
+        assert report["fail"] == [] and report["recorded"] == 1 and report["problems"] == []
+        after = path.read_text(encoding="utf-8")
+        assert after.startswith(older.rstrip()) and "mirrorsLink" in after
+        kinds = [e["kind"] for e in
+                 client.get(f"{B}/scenario/links", params={"name": "older.ttl"}).json()["links"]]
+        assert sorted(kinds) == ["membership", "real"]
+        # Nothing left to record, here or in the bundled scenarios.
+        assert tool.annotate_workspace(api, WS_ID, write=True)["recorded"] == 0
+    finally:
+        assert client.delete(f"{B}/scenario", params={"name": "older.ttl"}).status_code == 200
+
+
 def test_collections_are_worked_out_again_when_the_data_changes(client, stack):
     """A collection is derived from the data. When the data is rebuilt, it must
     come back from its definition, not disappear."""

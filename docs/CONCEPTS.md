@@ -163,7 +163,9 @@ link from a scenario to a component states membership and mirrors nothing.
 - **Read with:** `GET .../scenario/links?name=<file>`, which also says where
   the scenario and the replica no longer agree.
 - **Older scenarios:** `POST .../scenario/links/annotate` adds the line to a
-  saved scenario and changes nothing else.
+  saved scenario and changes nothing else. `scripts/annotate_scenario_links.py`
+  does it for every scenario of an installation; without `--write` it only
+  reports.
 
 A model receives the same payload whether a link is real or assumed.
 
