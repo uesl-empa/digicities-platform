@@ -25,8 +25,10 @@ required input. Mistakes in the contract show up late, at conversion.
 Since: platform 0.5.0 or earlier.
 Status: decided (James, 2026-10-10): by the grammar, a reference-shaped constant is a required
 input; write constants in a shape that is not a reference (`Acme Industries`). A check of a
-contract's references against the workspace ontology, when the contract is read, is planned,
-as are SHACL shapes. The language is specified in
+registration registered through the agent (shipped in a folder's `services/`, or uploaded
+into the chat) is checked against the workspace ontology and refused with the names it does
+not have. A contract put into `services/` by hand, or saved from the Service Requirements
+Builder page, is still not checked when it is read; that check and SHACL shapes are planned. The language is specified in
 [`SERVICE_REQUIREMENTS_SPEC.md`](SERVICE_REQUIREMENTS_SPEC.md).
 
 **Validation checks completeness and stated units, not value types or ranges.**
@@ -227,6 +229,11 @@ an old image.
 
 ### In the next platform release (unreleased) and core ontology 0.11.1
 
+- A working folder that shipped its services' registrations (`services/*.yaml`) had them
+  ignored, and they were copied into the workspace by hand. The agent now registers them when
+  it builds the folder, and takes a registration uploaded into the chat of a built workspace.
+- A folder's own registration with no address read like a service that could not be
+  submitted to. It is now shown as the foundation: every record of the workspace in one view.
 - The 60 classes that only group attributes (`EnergyConverterAttribute`) read, in an ontology
   browser, like concepts with no content, under a description written for developers. Each is
   now marked `isAttributeGroup` and described in plain words; the Ontology Manager does the
