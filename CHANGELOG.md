@@ -13,6 +13,7 @@ All notable changes to the Digicities platform are recorded here. The project fo
 - **The class that groups a component's attributes says what it is.** When the Ontology Manager adds a component class it also makes the class its attributes sit under (`HerbBedAttribute` for `HerbBed`). In an ontology browser that class looked like a concept with nothing in it. It now carries `isAttributeGroup true` and the description "Groups the attributes of a Herb Bed. A helper class, not a thing in itself ...", which follows a rename. Groups in extensions written before this have neither until their component is next touched; nothing reads the mark to decide anything.
 
 ### Fixed
+- **The agent reuses the ontology's class when the guide names it.** A guide that called its records `EnergyConverter`, a class the ontology has, could still end up with a new class made by the model (`EnergyConverterCatalogue`), because the check only caught a new class placed directly under the ontology's one. The new class is now found by the attributes it holds, wherever the model placed it, and its records become instances of the ontology's class. Where two classes fit equally, the agent asks, and the default answer is the ontology's class.
 - **The API states the platform's version.** Its description (`/openapi.json`, `/docs`) said 0.1.0 whatever the release; it now says the release's version, and the version test covers it.
 
 ### Added
