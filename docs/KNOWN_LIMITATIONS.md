@@ -234,6 +234,8 @@ an old image.
   it builds the folder, and takes a registration uploaded into the chat of a built workspace.
 - A folder's own registration with no address read like a service that could not be
   submitted to. It is now shown as the foundation: every record of the workspace in one view.
+  The website's Scenario Builder and Submission pages label it the same way and offer no
+  Submit for it (`GET .../submission/templates` states `foundation` per registration).
 - The 60 classes that only group attributes (`EnergyConverterAttribute`) read, in an ontology
   browser, like concepts with no content, under a description written for developers. Each is
   now marked `isAttributeGroup` and described in plain words; the Ontology Manager does the

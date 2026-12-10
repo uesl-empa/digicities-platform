@@ -32,8 +32,10 @@ def _load_template(ctx: WorkspaceContext, file: str) -> dict:
 @router.get("/templates")
 def templates(ctx: WorkspaceContext = Depends(get_ctx)) -> list[dict[str, Any]]:
     from backend.api_submission.connection import describe_endpoint, resolve_connection
+    from backend.service_requirements.foundation import is_foundation
 
-    d = ws_root(ctx) / "services"
+    root = ws_root(ctx)
+    d = root / "services"
     out = []
     if d.exists():
         import yaml
@@ -55,6 +57,9 @@ def templates(ctx: WorkspaceContext = Depends(get_ctx)) -> list[dict[str, Any]]:
                 # The raw block for the connection editor (unexpanded, so
                 # ${VAR:-default} forms survive an edit round trip).
                 "connection": raw_conn or None,
+                # The workspace's own registration with no address: every
+                # record in one view, not a service.
+                "foundation": is_foundation(root, p, t),
             })
     return out
 
