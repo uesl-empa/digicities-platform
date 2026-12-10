@@ -236,6 +236,20 @@
         "title": "Body_ontology_upload_api_workspaces__workspace_id__service_ontology_upload_post",
         "type": "object"
       },
+      "Body_register_service_api_workspaces__workspace_id__agent_registration_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_register_service_api_workspaces__workspace_id__agent_registration_post",
+        "type": "object"
+      },
       "Body_upload_api_workspaces__workspace_id__agent_upload_post": {
         "properties": {
           "file": {
@@ -2985,6 +2999,63 @@
           }
         },
         "summary": "Propose Stream",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/workspaces/{workspace_id}/agent/registration": {
+      "post": {
+        "description": "Register a service's registration (``.yaml``) against the data the\nworkspace already holds, without a chat. The agent checks every class,\nattribute and link it names against the workspace; one that fits is saved\nwith a scenario of every record it asks for, one that does not is refused\nand ``lines`` says what is missing. Returns ``{ok, name, lines}``.",
+        "operationId": "register_service_api_workspaces__workspace_id__agent_registration_post",
+        "parameters": [
+          {
+            "description": "workspace id",
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "description": "workspace id",
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_register_service_api_workspaces__workspace_id__agent_registration_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Register Service Api Workspaces  Workspace Id  Agent Registration Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Service",
         "tags": [
           "agent"
         ]

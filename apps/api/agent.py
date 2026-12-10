@@ -337,6 +337,23 @@ def commands(session_id: str, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[
     return _get(session_id, ctx).commands()
 
 
+@router.post("/registration")
+def register_service(
+    file: UploadFile = File(...),
+    ctx: WorkspaceContext = Depends(get_ctx),
+) -> dict[str, Any]:
+    """Register a service's registration (``.yaml``) against the data the
+    workspace already holds, without a chat. The agent checks every class,
+    attribute and link it names against the workspace; one that fits is saved
+    with a scenario of every record it asks for, one that does not is refused
+    and ``lines`` says what is missing. Returns ``{ok, name, lines}``."""
+    from onboarding_agent.api import UploadError
+    try:
+        return _new_session(ctx).register_service(file.filename or "", file.file.read())
+    except UploadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/upload")
 def upload(
     session_id: str = Form(...),

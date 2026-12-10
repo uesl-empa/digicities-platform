@@ -236,6 +236,10 @@ an old image.
   submitted to. It is now shown as the foundation: every record of the workspace in one view.
   The website's Scenario Builder and Submission pages label it the same way and offer no
   Submit for it (`GET .../submission/templates` states `foundation` per registration).
+- A registration could be added to a built workspace only through the agent's chat. The
+  Service Requirements Builder page now takes one too, with the same check.
+- `submit` in a new chat on a built workspace answered "upload a working folder". It now
+  sends the scenario on disk, as `convert` already showed it.
 - The 60 classes that only group attributes (`EnergyConverterAttribute`) read, in an ontology
   browser, like concepts with no content, under a description written for developers. Each is
   now marked `isAttributeGroup` and described in plain words; the Ontology Manager does the

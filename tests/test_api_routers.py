@@ -1206,6 +1206,16 @@ class _FakeAgentSession:
         yield "token", "llo"
         yield "result", self.send(text)
 
+    def register_service(self, filename, data):
+        """The contract only: a verdict with its lines comes back, or an UploadError."""
+        if not filename.endswith((".yaml", ".yml")):
+            raise _UploadError("A service registration is a .yaml file")
+        if b"Unicorn" in data:
+            return {"ok": False, "name": "stable", "lines": [
+                "`stable` was **not registered**: it asks for things this workspace does not have.",
+                "`Unicorn` is not a component in this workspace (read by `Unicorn.URI`)"]}
+        return {"ok": True, "name": "stable", "lines": ["`stable` is registered (`services/stable.yaml`)."]}
+
     def add_upload(self, filename, data):
         """What the real session does with an upload is tested with the agent;
         here it is the contract: a folder comes back, or an UploadError."""
@@ -1446,6 +1456,28 @@ def test_upload_can_defer_the_mapping_to_a_stream(client, agent_env):
     assert Path(sess.proposed) == Path("/the/working/folder")   # the stored folder was mapped
     # nothing left waiting: a second stream is refused, not re-run
     assert client.get(f"{B}/agent/propose/stream", params={"session_id": sid}).status_code == 409
+
+
+def test_a_registration_is_registered_without_a_chat_session(client, agent_env):
+    r = client.post(f"{B}/agent/registration",
+                    files={"file": ("stable.yaml", b"service_name: stable", "application/yaml")})
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True and r.json()["name"] == "stable"
+    assert agent_env._SESSIONS == {}                    # no chat session was opened for it
+
+
+def test_a_registration_that_does_not_fit_comes_back_with_its_reasons(client, agent_env):
+    r = client.post(f"{B}/agent/registration",
+                    files={"file": ("stable.yaml", b"horses: Unicorn.URI", "application/yaml")})
+    assert r.status_code == 200, r.text                 # a verdict, not a failed request
+    assert r.json()["ok"] is False
+    assert any("`Unicorn` is not a component" in line for line in r.json()["lines"])
+
+
+def test_a_registration_upload_that_is_not_yaml_is_a_400(client, agent_env):
+    r = client.post(f"{B}/agent/registration",
+                    files={"file": ("notes.txt", b"hello", "text/plain")})
+    assert r.status_code == 400 and ".yaml" in r.json()["detail"]
 
 
 def test_agent_upload_rejects_empty_filename(client, agent_env):
