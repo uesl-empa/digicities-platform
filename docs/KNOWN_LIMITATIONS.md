@@ -240,6 +240,8 @@ an old image.
   Service Requirements Builder page now takes one too, with the same check.
 - `submit` in a new chat on a built workspace answered "upload a working folder". It now
   sends the scenario on disk, as `convert` already showed it.
+- A run submitted in the chat was missing from the website's Past Results list: only the
+  website's Submit kept the record. Both now write the same record.
 - The 60 classes that only group attributes (`EnergyConverterAttribute`) read, in an ontology
   browser, like concepts with no content, under a description written for developers. Each is
   now marked `isAttributeGroup` and described in plain words; the Ontology Manager does the

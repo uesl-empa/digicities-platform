@@ -17,6 +17,7 @@ All notable changes to the Digicities platform are recorded here. The project fo
 
 ### Fixed
 - **`submit` works in a new chat on a built workspace.** It answered "upload a working folder" unless the chat was the one that built the workspace, while `convert` worked. Both now need the built workspace, not the chat.
+- **A run submitted in the chat is in the Past Results list.** Only the website's Submit kept the record of a run, so a run sent from the chat was missing from the list. Both now write the same record (`backend/api_submission/result_store.py`).
 - **The agent reuses the ontology's class when the guide names it.** A guide that called its records `EnergyConverter`, a class the ontology has, could still end up with a new class made by the model (`EnergyConverterCatalogue`), because the check only caught a new class placed directly under the ontology's one. The new class is now found by the attributes it holds, wherever the model placed it, and its records become instances of the ontology's class. Where two classes fit equally, the agent asks, and the default answer is the ontology's class.
 - **The API states the platform's version.** Its description (`/openapi.json`, `/docs`) said 0.1.0 whatever the release; it now says the release's version, and the version test covers it.
 

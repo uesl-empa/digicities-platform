@@ -212,16 +212,11 @@ def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str
     """Deliver the payload over the template's connection (HTTP with
     auth/headers, or Redis streams), with ${VAR:-default} expansion. Successful or not, the outcome can be
     persisted under results/<service>/ for the Past Results view."""
-    import json
-    from datetime import datetime
-
     from backend.api_submission.connection import (
         describe_endpoint,
         resolve_connection,
         submit_via_connection,
     )
-    from backend.api_submission.result_files import fetch_result_files
-
     template = _load_template(ctx, req.template_file)
     conn = template.get("connection") or {}
     resolved = resolve_connection(conn)
@@ -288,39 +283,17 @@ def submit(req: SubmitReq, ctx: WorkspaceContext = Depends(get_ctx)) -> dict[str
         out["validation"] = forced
 
     if req.persist:
-        service_name = str(template.get("service_name") or req.template_file.rsplit(".", 1)[0])
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        scen = (req.scenario_file or "payload").rsplit(".", 1)[0]
-        d = ws_root(ctx) / "results" / re.sub(r"[^A-Za-z0-9_.\-]", "_", service_name)
-        d.mkdir(parents=True, exist_ok=True)
-        f = d / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', scen)}_{stamp}.json"
+        from backend.api_submission.result_store import save_result
 
-        # Files the response links to are fetched now and kept with this run: the
-        # service may overwrite them on its next one.
-        def save_file(name: str, data: bytes) -> str:
-            kept = d / f"{f.stem}_files" / name
-            kept.parent.mkdir(parents=True, exist_ok=True)
-            kept.write_bytes(data)
-            return str(kept.relative_to(ws_root(ctx))).replace("\\", "/")
-
-        files = fetch_result_files(template, tr.response_data, tr.success, save_file)
-        if files:
-            out["result_files"] = files
-        record = {
-            "metadata": {"service_name": service_name, "scenario_name": scen,
-                         "timestamp": stamp, "success": tr.success,
-                         "status_code": tr.status_code},
-            "submission": {"endpoint": out["url"], "request_id": tr.request_id or None},
-            "submitted_data": payload,
-            "response": tr.response_data,
-            "error": tr.error_message or None,
-        }
-        if files:
-            record["result_files"] = files
-        if forced:
-            record["validation"] = forced
-        f.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
-        out["saved"] = str(f.relative_to(ws_root(ctx))).replace("\\", "/")
+        named = {**template, "service_name": str(template.get("service_name")
+                                                 or req.template_file.rsplit(".", 1)[0])}
+        kept = save_result(ws_root(ctx), named, req.scenario_file, payload,
+                           success=tr.success, status_code=tr.status_code, endpoint=out["url"],
+                           request_id=tr.request_id, response=tr.response_data,
+                           error=tr.error_message, validation=forced)
+        if kept["result_files"]:
+            out["result_files"] = kept["result_files"]
+        out["saved"] = kept["saved"]
     return out
 
 
